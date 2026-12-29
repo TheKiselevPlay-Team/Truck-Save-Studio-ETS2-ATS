@@ -1,0 +1,8 @@
+SiiNunit
+{
+trailer : .demo {
+ trailer_body_wear: 0.45
+ wheels_wear: 1
+ wheels_wear[0]: 0
+}
+}

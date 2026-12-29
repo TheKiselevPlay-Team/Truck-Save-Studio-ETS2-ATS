@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="344" viewBox="0 0 1280 344" role="img" aria-labelledby="title desc">
+  <title id="title">Truck Save Studio</title>
+  <desc id="desc">Save editor for Euro Truck Simulator 2 and American Truck Simulator. Windows x64.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".4">
+      <stop stop-color="#0f1520"/><stop offset=".58" stop-color="#172944"/><stop offset="1" stop-color="#193b60"/>
+    </linearGradient>
+    <linearGradient id="paint" x2=".4" y2="1">
+      <stop stop-color="#72caff"/><stop offset=".5" stop-color="#367dea"/><stop offset="1" stop-color="#1c48ad"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="1" y2=".65">
+      <stop stop-color="#102841"/><stop offset="1" stop-color="#276183"/>
+    </linearGradient>
+    <linearGradient id="box" x2="0" y2="1">
+      <stop stop-color="#e0efff"/><stop offset="1" stop-color="#88a8cb"/>
+    </linearGradient>
+    <pattern id="lines" width="13" height="8" patternUnits="userSpaceOnUse">
+      <path d="M2 0v8" stroke="#7695bf" opacity=".38"/>
+    </pattern>
+    <g id="wheel">
+      <circle r="23" fill="#0c182b" stroke="#2c425e" stroke-width="2"/>
+      <circle r="14" fill="#89a8cc"/><circle r="10" fill="#304968"/>
+      <circle r="6" fill="#c3d8ef"/><circle r="2.5" fill="#5c7697"/>
+    </g>
+    <clipPath id="bounds"><rect width="1280" height="344" rx="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#bounds)">
+    <rect width="1280" height="344" fill="url(#sky)"/>
+    <g fill="none" stroke="#89bdf5" stroke-width="3" opacity=".14">
+      <path d="M561 0l116 116h92L925 -40M730 344L561 175 761 -25M620 0l57 57h60L803 -9M1038 -18l90 90h169M1070 0l176 176v168M1246 222l43 -43M946 350l-77 -77M842 0l-43 43v86M678 344l-64 -64 120 -120M580 343l78 -78M1174 0v160M1101 344l113 -113V107L1320 1"/>
+      <circle cx="708" cy="148" r="32"/><circle cx="708" cy="148" r="42"/>
+    </g>
+    <path d="M563 366l127 -127q18 -18 18 -44v-47q0 -28 28 -28h84q23 0 40 -17l39 -39q15 -15 38 -15h152q20 0 35 15l63 63q15 15 38 15h56" fill="none" stroke="#44dfc8" stroke-width="5" stroke-linecap="round" opacity=".83"/>
+    <g fill="#162942" stroke="#65f1dd" stroke-width="5">
+      <circle cx="708" cy="148" r="9"/><circle cx="1002" cy="49" r="9"/>
+    </g>
+    <path d="M1223 142q-28 -35 -28 -51a28 28 0 1 1 56 0q0 16 -28 51" fill="#60efda"/>
+    <circle cx="1223" cy="90" r="11" fill="#15324b"/>
+    <g font-family="Segoe UI, Arial, sans-serif">
+      <rect x="65" y="66" width="52" height="52" rx="12" fill="#3163dd"/>
+      <path fill="white" d="M75 80h32v6h-9l-6 20h-6l6 -20H75zm25 8h6l-6 18h-6z"/>
+      <text x="136" y="100" fill="#9dbbea" font-size="19" font-weight="700" letter-spacing="3">ETS2  /  ATS</text>
+      <text x="61" y="196" fill="#f5f9ff" font-size="67" font-weight="700" letter-spacing="-2">Truck Save Studio</text>
+      <text x="67" y="251" fill="#afc7e6" font-size="23" letter-spacing=".5">Save editor</text>
+      <circle cx="222" cy="244" r="3" fill="#5ce1d0"/>
+      <text x="244" y="251" fill="#afc7e6" font-size="23" letter-spacing=".5">Windows x64</text>
+      <circle cx="412" cy="244" r="3" fill="#5ce1d0"/>
+      <text x="435" y="251" fill="#afc7e6" font-size="23" letter-spacing=".5">RU / EN</text>
+    </g>
+    <path d="M691 269h589" stroke="#5d7799" stroke-width="3"/>
+    <path d="M748 288h568" stroke="#c6e0ff" stroke-width="3" opacity=".55" stroke-dasharray="55 38"/>
+    <g transform="translate(758 95)">
+      <path fill="#0d182c" d="M20 120h424v29H20z"/>
+      <rect x="130" width="313" height="127" rx="4" fill="url(#box)"/>
+      <path d="M136 7h299v112H136z" fill="url(#lines)"/>
+      <path d="M130 2h313M130 120h313" stroke="#f1f8ff" stroke-width="4"/>
+      <path d="M131 124h311" stroke="#ec8b46" stroke-width="3" stroke-dasharray="19 16"/>
+      <path fill="#405572" d="M131 129h69v17h-69zm87 2h66v14h-66z"/>
+      <path d="M0 145V87l13 -48q5 -18 22 -23l54 -14h25q6 0 6 7v137H88a31 31 0 0 0 -62 0z" fill="url(#paint)"/>
+      <path d="M3 85l14 -44q2 -6 10 -6h52v50z" fill="url(#glass)" stroke="#a1dbff" stroke-width="2"/>
+      <path d="M34 36L20 85M85 32v76H37l-9 9" fill="none" stroke="#163a73" stroke-width="4"/>
+      <path d="M90 39h23v44H90zM61 93h15v4H61zM0 104h20v18H0z" fill="#193655"/>
+      <path d="M15 58h11v23H15zM2 131h18v8H2zM440 118h6v16h-6z" fill="#ffcd73"/>
+      <path d="M24 26h55M99 110h18" stroke="#b1e6ff" stroke-width="3"/>
+      <use href="#wheel" x="56" y="150"/><use href="#wheel" x="167" y="150"/>
+      <use href="#wheel" x="333" y="150"/><use href="#wheel" x="382" y="150"/>
+    </g>
+  </g>
+</svg>

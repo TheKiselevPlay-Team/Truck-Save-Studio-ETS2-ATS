@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.sii -text whitespace=cr-at-eol
+*.png binary
+*.ico binary

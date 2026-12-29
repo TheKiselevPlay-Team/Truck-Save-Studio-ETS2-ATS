@@ -1,0 +1,391 @@
+use super::*;
+#[path = "../../tests/support/roads.rs"]
+mod roads;
+
+fn settle(app: &mut Studio, ctx: &Context) -> Result<()> {
+    for _tick in 0..1000 {
+        app.poll(ctx);
+        app.handle_files(ctx);
+        if app.rx.is_none() {
+            ensure!(app.error.is_empty(), "{}", app.error);
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    anyhow::bail!("UI timeout")
+}
+
+fn press(app: &mut Studio, ctx: &Context, key: &str) -> Result<()> {
+    let caption = app.tr()(key);
+    press_caption(app, ctx, caption)
+}
+fn press_caption(app: &mut Studio, ctx: &Context, caption: &str) -> Result<()> {
+    let mut frame = |events| {
+        ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1150., 900.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default().show(ctx, |ui| app.body(ui));
+            },
+        )
+    };
+    let output = frame(vec![]);
+    let pos = output
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            Shape::Text(v) if v.galley.text() == caption => Some(v.visual_bounding_rect().center()),
+            _ => None,
+        })
+        .ok_or_else(|| anyhow::anyhow!("Button {caption}"))?;
+    for pressed in [true, false] {
+        frame(vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+    }
+    settle(app, ctx)
+}
+
+#[test]
+fn decrypt_reveal_confirmation_and_restore() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let mut c = Config::default();
+    c.documents_paths
+        .insert(Game::Ets2, tmp.path().join("game"));
+    let mut app = Studio::new(c, tmp.path().into(), &ctx);
+    settle(&mut app, &ctx)?;
+    let path = tmp.path().join("game.sii");
+    let original = b"ScsC\x00test";
+    let decoded = include_str!("../../tests/fixtures/sample_truck_game.sii");
+    std::fs::write(&path, original)?;
+    app.i.page = 10;
+    app.reader.mock_decoded(path.clone(), original, decoded);
+    press(&mut app, &ctx, "decryptShow")?;
+    assert!(app.reader.after == external::Editor::Explorer);
+    assert_eq!(std::fs::read(&path)?, original);
+    let pending = app
+        .pending
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("missing plan"))?;
+    // CI checks the proposed action without starting external programs.
+    // The opt-in desktop run exercises the Windows shell on this fixture.
+    if std::env::var_os("TSS_TEST_EXPLORER").as_deref() != Some(std::ffi::OsStr::new("1")) {
+        app.reader.after = external::Editor::None;
+    }
+    app.confirm(&ctx, pending);
+    settle(&mut app, &ctx)?;
+    assert_eq!(std::fs::read_to_string(&path)?, decoded);
+    assert!(app.reader.after == external::Editor::None);
+    assert_eq!(app.i.page, 10);
+    app.c.language = "en".into();
+    press(&mut app, &ctx, "undoText")?;
+    let undo = app
+        .pending
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("missing restore"))?;
+    app.confirm(&ctx, undo);
+    settle(&mut app, &ctx)?;
+    assert_eq!(std::fs::read(&path)?, original);
+    Ok(())
+}
+
+#[test]
+fn viewer_to_editor_to_confirmed_profile() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let game = tmp.path().join("game");
+    let slot = game.join("profiles/demo/save/1");
+    std::fs::create_dir_all(&slot)?;
+    let path = slot.join("game.sii");
+    let original = include_bytes!("../../tests/fixtures/sample_truck_game.sii");
+    std::fs::write(&path, original)?;
+    std::fs::write(
+        slot.join("info.sii"),
+        "SiiNunit\n{\nsave_container : .info {\n version: 105\n info_version: 1\n dependencies: 0\n}\n}",
+    )?;
+    let mut c = Config::default();
+    c.documents_paths.insert(Game::Ets2, game);
+    let mut app = Studio::new(c, tmp.path().into(), &ctx);
+    settle(&mut app, &ctx)?;
+    app.i.page = 10;
+    app.select_slot(Some(0), Some(0));
+    if std::env::var_os("TSS_TEST_EXPLORER").as_deref() == Some(std::ffi::OsStr::new("1")) {
+        press(&mut app, &ctx, "decryptShow")?;
+        assert_eq!(app.task, "showFile");
+        assert!(app.pending.is_none() && app.backups.is_empty());
+        assert_eq!(std::fs::read(&path)?, original);
+    }
+    press(&mut app, &ctx, "decrypt")?;
+    assert_eq!(app.reader.input.as_ref(), Some(&path));
+    assert_eq!(app.i.slot, Some(0));
+    press(&mut app, &ctx, "editProfile")?;
+    assert_eq!(app.i.page, 3);
+    press(&mut app, &ctx, "boost")?;
+    assert_eq!(app.drafts.len(), 1);
+    app.c.language = "en".into();
+    press(&mut app, &ctx, "saveProfile")?;
+    let pending = app.pending.take().ok_or_else(|| anyhow::anyhow!("plan"))?;
+    assert_eq!(std::fs::read(&path)?, original);
+    app.confirm(&ctx, pending);
+    settle(&mut app, &ctx)?;
+    assert_eq!(app.i.page, 3);
+    assert_eq!(app.i.original.money, Some(70_000_000));
+    assert_eq!(app.i.original.xp, Some(575700));
+    assert_eq!(app.i.original.adr, Some(63));
+    assert!(app.show_report && app.drafts.is_empty() && app.reader.input.is_none());
+    assert_eq!(app.backups.len(), 1);
+    Ok(())
+}
+#[test]
+fn map_save_skips_duplicate_discoveries_in_the_ui() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let game = tmp.path().join("game");
+    let profile = game.join("profiles/demo");
+    let text = "SiiNunit\n{\neconomy : .e {\n bank: .b\n player: .p\n visited_cities: 0\n visited_cities_count: 0\n companies: 1\n companies[0]: company.volatile.test.berlin\n discovered_roads: 0\n discovered_items: 1\n discovered_items[0]: 12345\n}\nplayer : .p {\n}\nbank : .b {\n money_account: 100\n}\ncompany : company.volatile.test.berlin {\n}\n}\n";
+    for slot in ["1", "2"] {
+        let dir = profile.join("save").join(slot);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("game.sii"), text)?;
+        std::fs::write(
+            dir.join("info.sii"),
+            "SiiNunit\n{\nsave_container : .i {\n version: 105\n info_version: 1\n dependencies: 0\n}\n}",
+        )?;
+    }
+    std::fs::write(
+        profile.join("profile.sii"),
+        "SiiNunit\n{\nuser_profile : .profile {\n map_path: \"/map/europe.mbd\"\n active_mods: 0\n}\n}",
+    )?;
+    let mut c = Config::default();
+    roads::write_map(
+        &tmp.path().join("base_map.scs"),
+        "europe",
+        &[(3, 67890, 0, false)],
+    )?;
+    c.installs.insert(Game::Ets2, tmp.path().to_owned());
+    c.documents_paths.insert(Game::Ets2, game);
+    let mut app = Studio::new(c, tmp.path().into(), &ctx);
+    settle(&mut app, &ctx)?;
+    let p = &app.scan.profiles[0];
+    let file = p.slots[0].path.join("game.sii");
+    let donor = &p.slots[1];
+    let title = format!("{} / {} · {}", p.name, leaf(&donor.path), donor.date);
+    app.i.page = 4;
+    app.select_slot(Some(0), Some(0));
+    press(&mut app, &ctx, "editMap")?;
+    // Switching to the checkbox must discard the donor. Switching back
+    // must discard the checkbox even in the other interface language.
+    press(&mut app, &ctx, "keepRoads")?;
+    press_caption(&mut app, &ctx, &title)?;
+    press(&mut app, &ctx, "openRoads")?;
+    press(&mut app, &ctx, "saveMap")?;
+    let Some(Pending::Edit(plan)) = app.pending.take() else {
+        anyhow::bail!("missing installed map preview")
+    };
+    assert!(plan.map_source.is_none() && plan.added_cities.is_empty());
+    assert_eq!(plan.changes.len(), 1);
+    assert!(std::str::from_utf8(plan.preview())?.contains("discovered_items[1]: 67890"));
+    assert_eq!(std::fs::read_to_string(&file)?, text);
+    for cities in [false, true] {
+        if cities {
+            press(&mut app, &ctx, "openCities")?;
+            press(&mut app, &ctx, "openRoads")?;
+        }
+        press(&mut app, &ctx, "keepRoads")?;
+        press_caption(&mut app, &ctx, &title)?;
+        press(&mut app, &ctx, "saveMap")?;
+        assert!(app.error.is_empty() && app.backups.is_empty());
+        assert_eq!(std::fs::read_to_string(&file)?, text);
+        if !cities {
+            assert_eq!(app.notice, "nochange");
+            assert!(app.pending.is_none() && app.drafts.is_empty());
+            app.c.language = "en".into();
+        }
+    }
+    let Some(Pending::Edit(plan)) = app.pending.take() else {
+        anyhow::bail!("missing preview")
+    };
+    assert_eq!(plan.skipped, ["roadsUnchanged"]);
+    assert_eq!(plan.added_cities, ["berlin"]);
+    app.confirm(&ctx, Pending::Edit(plan));
+    settle(&mut app, &ctx)?;
+    assert!(app.show_report && app.report.contains("roadsUnchanged"));
+    assert_eq!(app.backups.len(), 1);
+    assert_eq!(app.world.cities_to_open, Some(0));
+    assert!(std::fs::read_to_string(file)?.contains("discovered_items[0]: 12345"));
+    Ok(())
+}
+#[test]
+fn map_and_profile_drafts_survive_saving_the_other_page() -> Result<()> {
+    for map_first in [true, false] {
+        let tmp = tempfile::tempdir()?;
+        let ctx = Context::default();
+        let game = tmp.path().join("game");
+        let slot = game.join("profiles/demo/save/1");
+        std::fs::create_dir_all(&slot)?;
+        let path = slot.join("game.sii");
+        std::fs::write(
+            &path,
+            "SiiNunit\n{\neconomy : .e {\n bank: .b\n player: .p\n experience_points: 500\n visited_cities: 0\n visited_cities_count: 0\n companies: 1\n companies[0]: company.volatile.test.berlin\n discovered_roads: 0\n discovered_items: 0\n}\nplayer : .p {\n}\nbank : .b {\n money_account: 100\n}\ncompany : company.volatile.test.berlin {\n}\n}\n",
+        )?;
+        std::fs::write(
+            slot.join("info.sii"),
+            "SiiNunit\n{\nsave_container : .i {\n version: 105\n info_version: 1\n dependencies: 0\n}\n}",
+        )?;
+        let mut c = Config::default();
+        c.documents_paths.insert(Game::Ets2, game);
+        let mut app = Studio::new(c, tmp.path().into(), &ctx);
+        settle(&mut app, &ctx)?;
+        app.i.page = 4;
+        app.select_slot(Some(0), Some(0));
+        press(&mut app, &ctx, "editMap")?;
+        assert_eq!(app.i.page, 4);
+        press(&mut app, &ctx, "openCities")?;
+        app.i.page = 3;
+        press(&mut app, &ctx, "boost")?;
+        for (n, map) in [map_first, !map_first].into_iter().enumerate() {
+            app.i.page = if map { 4 } else { 3 };
+            let page = app.i.page;
+            press(&mut app, &ctx, if map { "saveMap" } else { "saveProfile" })?;
+            let Some(Pending::Edit(plan)) = app.pending.take() else {
+                anyhow::bail!("missing preview on page {page}")
+            };
+            assert_eq!(
+                plan.operation_name,
+                if map { "mapEdit" } else { "profileEdit" }
+            );
+            assert_eq!(plan.added_cities.len(), usize::from(map));
+            assert_eq!(plan.changes.len(), 2);
+            app.confirm(&ctx, Pending::Edit(plan));
+            settle(&mut app, &ctx)?;
+            assert_eq!(app.i.page, page);
+            assert_eq!(app.backups.len(), n + 1);
+            assert_eq!(app.drafts.is_empty(), n == 1);
+            let saved = std::fs::read_to_string(&path)?;
+            assert_eq!(saved.contains("visited_cities[0]: berlin"), map || n == 1);
+            assert_eq!(saved.contains("money_account: 70000000"), !map || n == 1);
+            app.show_report = false;
+            app.c.language = "en".into();
+        }
+    }
+    Ok(())
+}
+#[test]
+fn scaled_pages() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let mut c = Config::default();
+    c.documents_paths.insert(Game::Ets2, tmp.path().to_owned());
+    let mut app = Studio::new(c, tmp.path().into(), &ctx);
+    for _tick in 0..1000 {
+        app.poll(&ctx);
+        if app.rx.is_none() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    ensure!(app.rx.is_none(), "scan timeout");
+    let profile = tmp.path().join("profiles/demo");
+    let slot = profile.join("save/1");
+    std::fs::create_dir_all(&slot)?;
+    std::fs::write(
+        slot.join("game.sii"),
+        include_bytes!("../../tests/fixtures/sample_truck_game.sii"),
+    )?;
+    std::fs::write(
+        slot.join("info.sii"),
+        "SiiNunit\n{\nsave_container : .info {\n version: 105\n info_version: 1\n dependencies: 0\n}\n}",
+    )?;
+    let save = Save::load(Game::Ets2, &profile, &slot, None)?;
+    app.world = Arc::new(World::from_save(&save));
+    app.i.original = progress::Progress::read(&save);
+    app.save = Some(Arc::new(save));
+    app.i.page = 3;
+    for (lang, skill, other) in [
+        ("ru", "Дальние дистанции", "Long distance"),
+        ("en", "Long distance", "Дальние дистанции"),
+        ("ru", "Дальние дистанции", "Long distance"),
+    ] {
+        app.c.language = lang.into();
+        let tr = app.tr();
+        assert_eq!(field(&tr, "long_dist"), skill);
+        assert_eq!(locale::value(&tr, "adr", "133"), "2 / 6");
+        let output = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200., 1600.))),
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default().show(ctx, |ui| app.body(ui));
+            },
+        );
+        let labels = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Text(text) => Some(text.galley.text()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(labels.contains(&skill) && !labels.contains(&other));
+        for key in [
+            "mapEdit",
+            "openCities",
+            "openRoads",
+            "roadsFrom",
+            "saveMap",
+            "citiesUnavailable",
+        ] {
+            assert!(!labels.contains(&tr(key)));
+        }
+        for key in [
+            "adr",
+            "long_dist",
+            "heavy",
+            "fragile",
+            "urgent",
+            "mechanical",
+            "money_account",
+            "experience_points",
+        ] {
+            assert!(!labels.contains(&key));
+            assert!(labels.contains(&tr(key)));
+        }
+    }
+    for ratio in [1., 1.25, 1.5, 2.] {
+        for dark in [true, false] {
+            for page in 0..PAGES.len() {
+                app.i.page = page;
+                let mut frame = RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360., 960.) / ratio)),
+                    ..Default::default()
+                };
+                frame
+                    .viewports
+                    .entry(ViewportId::ROOT)
+                    .or_default()
+                    .native_pixels_per_point = Some(ratio);
+                let render = ctx.run(frame, |ctx| {
+                    apply(ctx, dark, false);
+                    app.nav(ctx);
+                    CentralPanel::default().show(ctx, |ui| {
+                        app.body(ui);
+                    });
+                });
+                assert!(!render.shapes.is_empty());
+                assert!(render.shapes.iter().all(|s| !s.clip_rect.any_nan()));
+            }
+        }
+    }
+    Ok(())
+}

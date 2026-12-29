@@ -1,0 +1,35 @@
+![Truck Save Studio](cover.svg)
+
+[Русский](../README.md) · **English** · [Releases](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases)
+
+# Truck Save Studio
+
+A portable save editor for **Euro Truck Simulator 2** and **American Truck Simulator** on Windows x64. The interface is available in English and Russian.
+
+### [↓ Download for Windows x64](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest/download/truck-save-studio.exe)
+
+[SHA-256 checksum](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest/download/SHA256SUMS.txt) · [Report an issue](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/issues/new)
+
+## Get started
+
+1. Make a manual save, exit the game and let Steam finish syncing.
+2. Place `truck-save-studio.exe` in a writable folder and run it. Select **EN** in the toolbar.
+3. Pick a game, profile and save slot. For binary SII files, configure a trusted copy of [SII_Decrypt.exe](https://github.com/TheLazyTomcat/SII_Decrypt) in Settings. This utility is distributed separately.
+4. Review the file path and the proposed changes before applying them. The editor creates a backup before writing.
+
+## What you can edit
+
+- **Profile** — money, experience, level, skills and ADR permits.
+- **Map** — unlock cities with companies and discover roads independently. Read the installed base map and supported DLCs, or import discoveries from a compatible save.
+- **Vehicles** — inspect owned trucks and trailers and edit supported mileage and wear fields.
+- **SII files** — preview text, export a copy or convert `game.sii` for use in a text editor.
+
+The built-in road reader covers official Europe and USA map sectors. Use a compatible donor save for modded roads. Full discovery depends on your map and mods.
+
+## Updating
+
+Close the editor and replace the EXE. Keep the `data` and `backups` folders. For build instructions, see the [project guide](guide.ru.md#сборка).
+
+Please keep saves, personal paths and backup archives out of public issues.
+
+[MIT license](../LICENSE) · Independent community project. Euro Truck Simulator 2 and American Truck Simulator belong to SCS Software.

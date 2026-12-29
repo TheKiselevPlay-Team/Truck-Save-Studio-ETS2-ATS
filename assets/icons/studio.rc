@@ -1,0 +1,24 @@
+101 ICON "studio.ico"
+1 VERSIONINFO
+FILEVERSION @NUMERIC_VERSION@
+PRODUCTVERSION @NUMERIC_VERSION@
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "FileDescription", "Truck Save Studio"
+   VALUE "FileVersion", "@VERSION@"
+   VALUE "InternalName", "truck-save-studio"
+   VALUE "OriginalFilename", "truck-save-studio.exe"
+   VALUE "ProductName", "Truck Save Studio"
+   VALUE "ProductVersion", "@VERSION@"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0409, 1200
+ END
+END

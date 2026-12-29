@@ -1,0 +1,55 @@
+SiiNunit
+{
+economy : .e {
+ bank: .b
+ player: .p
+ experience_points: 850
+ adr: 128
+ long_dist: 0
+ heavy: 1
+ fragile: 1
+ urgent: 1
+ mechanical: 1
+}
+player : .p {
+ trucks: 2
+ trucks[0]: .a
+ trucks[1]: .c
+ assigned_truck: .a
+ trailers: 1
+ trailers[0]: .tr
+}
+bank : .b {
+ money_account: 100
+}
+vehicle : .a {
+ odometer: 123
+ fuel_relative: &3f000000
+ chassis_wear: 0.1
+ cabin_wear: 0
+ engine_wear: 0.2
+ transmission_wear: 0
+ wheels_wear: 1
+ wheels_wear[0]: 0.4
+ engine_wear_unfixable: 0.15
+ accessories: 1
+ accessories[0]: .motor
+ license_plate: "ABC|germany"
+}
+vehicle : .c {
+ odometer: 123
+ accessories: 1
+ accessories[0]: .other
+}
+vehicle_accessory : .motor {
+ data_path: "/def/vehicle/truck/demo/engine/a.sii"
+}
+vehicle_accessory : .other {
+ data_path: "/def/vehicle/truck/demo/engine/b.sii"
+}
+trailer : .tr {
+ chassis_wear: 0
+ trailer_body_wear: 0.45
+ wheels_wear: 0
+}
+}
