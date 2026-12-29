@@ -145,6 +145,14 @@ pub fn symbol(ui: &Ui, i: usize, center: Pos2, c: Color32) {
         p.circle_stroke(at(x, y), r, stroke);
     };
     match i {
+        super::updates::PAGE => {
+            line(0., -8., 0., 3.);
+            line(-5., -2., 0., 3.);
+            line(5., -2., 0., 3.);
+            line(-8., 4., -8., 8.);
+            line(-8., 8., 8., 8.);
+            line(8., 8., 8., 4.);
+        }
         10 => {
             rect(-6., -8., 6., 8.);
             line(-3., -4., 3., -4.);

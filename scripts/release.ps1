@@ -14,8 +14,8 @@ try {
     $sections = (Get-Content -Raw -LiteralPath 'CHANGELOG.md' -Encoding utf8) -split '(?m)^## '
     if ($sections.Count -lt 2) { throw 'No changelog entry' }
     $heading, $notes = $sections[1] -split '\r?\n', 2
-    if (($heading -split '\s+')[0] -ne $version -or $notes -notmatch '(?m)^### Что нового\s*$' -or $notes -notmatch '(?m)^- \S') {
-        throw "Write the first CHANGELOG.md entry for $tag with a Что нового section and a list of changes"
+    if (($heading -split '\s+')[0] -ne $version -or $notes -notmatch '(?m)^### Что нового\s*\r?\n- \S' -or $notes -notmatch "(?m)^### What's new\s*\r?\n- \S") {
+        throw "Write Russian and English release notes for $tag at the top of CHANGELOG.md"
     }
     $dir = Join-Path $project.target_directory 'x86_64-pc-windows-msvc/release'
     $exe = Join-Path $dir 'truck-save-studio.exe'
@@ -34,7 +34,9 @@ try {
         ''
         '### Как обновить'
         ''
-        'Закройте редактор и замените только ' + [char]96 + 'truck-save-studio.exe' + [char]96 + ' в его папке. Сохраните папки data и backups.'
+        'В версии 0.5.0 и выше откройте «Обновления», нажмите «Скачать обновление», затем «Установить и перезапустить».'
+        ''
+        'Для перехода с версии 0.4.0 и более ранних версий закройте редактор и замените только EXE. Сохраните папки data и backups.'
         ''
         "[Руководство](https://github.com/$repo/blob/$tag/docs/guide.ru.md) · [Контрольная сумма SHA-256]($download/SHA256SUMS.txt)"
         ''

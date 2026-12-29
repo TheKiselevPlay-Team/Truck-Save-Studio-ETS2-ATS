@@ -6,6 +6,7 @@ mod viewer;
 use locale::{feedback, field, property, skipped};
 pub mod theme;
 mod tools;
+mod updates;
 use anyhow::{Result, ensure};
 use eframe::egui::*;
 use std::{
@@ -22,9 +23,9 @@ use truck_save_studio::{
     operation::{ChangePlan, Request, Save, config_plan, progress},
     world::{Catalog, World},
 };
-const PAGES: [&str; 11] = [
+const PAGES: [&str; 12] = [
     "home", "trucks", "trailers", "profile", "map", "jobs", "backups", "diag", "settings", "about",
-    "viewer",
+    "viewer", "updates",
 ];
 type Dict = HashMap<String, String>;
 static RU: LazyLock<Dict> = LazyLock::new(|| {
@@ -35,6 +36,7 @@ static EN: LazyLock<Dict> = LazyLock::new(|| {
 });
 type Tr = Box<dyn Fn(&str) -> &'static str>;
 enum Reply {
+    Restart,
     Text(viewer::Preview),
     Written(PathBuf),
     Scan(Scan, Vec<Backup>),
@@ -90,6 +92,7 @@ struct Inputs {
     all: bool,
 }
 pub struct Studio {
+    updates: updates::Updates,
     drafts: HashMap<PathBuf, editor::Draft>,
     reader: viewer::Reader,
     c: Config,
@@ -112,6 +115,7 @@ pub struct Studio {
 impl Studio {
     pub fn new(c: Config, root: PathBuf, ctx: &Context) -> Self {
         let mut s = Self {
+            updates: Default::default(),
             drafts: Default::default(),
             reader: Default::default(),
             last: c.clone(),
@@ -209,6 +213,7 @@ impl Studio {
         };
         self.rx = None;
         match r {
+            Ok(Reply::Restart) => ctx.send_viewport_cmd(ViewportCommand::Close),
             Ok(Reply::Text(preview)) => {
                 self.i.page = 10;
                 if self.reader.show(preview) {
@@ -542,7 +547,7 @@ impl Studio {
                 });
                 ui.add_space(12.);
                 ScrollArea::vertical().show(ui, |ui| {
-                    for i in [0, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9] {
+                    for i in [0, 10, 1, 2, 3, 4, 5, 6, 7, 8, updates::PAGE, 9] {
                         let key = PAGES[i];
                         if i == 0 || i == 6 {
                             ui.add_space(5.);
@@ -576,6 +581,13 @@ impl Studio {
                             ui.visuals().text_color()
                         };
                         symbol(ui, i, r.left_center() + vec2(20., 0.), color);
+                        if i == updates::PAGE && self.updates.available().is_some() {
+                            ui.painter().circle_filled(
+                                r.right_top() + vec2(-7., 8.),
+                                4.,
+                                accent(ui),
+                            );
+                        }
                         if !small {
                             ui.painter().text(
                                 r.left_center() + vec2(40., 0.),
@@ -628,12 +640,16 @@ impl Studio {
             7 => self.diagnostics(ui),
             8 => self.settings(ui),
             10 => self.viewer(ui),
+            updates::PAGE => self.update_page(ui),
             _ => card(ui, |ui| {
                 logo(ui);
                 ui.heading("Truck Save Studio");
                 ui.label(env!("CARGO_PKG_VERSION"));
                 ui.label(t("abouttext"));
                 ui.label("Rust  •  egui  •  MIT");
+                if ui.button(t("updates")).clicked() {
+                    self.i.page = updates::PAGE;
+                }
             }),
         }
     }
@@ -641,6 +657,7 @@ impl Studio {
 impl eframe::App for Studio {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.poll(ctx);
+        self.updates.poll(ctx);
         self.handle_files(ctx);
         theme::apply(ctx, self.c.theme == "dark", self.c.density == "compact");
         let t = self.tr();
@@ -709,7 +726,7 @@ impl eframe::App for Studio {
                             && self.c.last_game != g
                         {
                             self.c.last_game = g;
-                            if !matches!(self.i.page, 3 | 4 | 10) {
+                            if !matches!(self.i.page, 3 | 4 | 10 | updates::PAGE) {
                                 self.i.page = 0;
                             }
                             self.refresh(ctx)
@@ -748,8 +765,22 @@ impl eframe::App for Studio {
                             {
                                 self.preview_file(ctx, p)
                             }
-                        } else if ui.button(format!("↻  {}", t("refresh"))).clicked() {
+                        } else if self.i.page != updates::PAGE
+                            && ui.button(format!("↻  {}", t("refresh"))).clicked()
+                        {
                             self.refresh(ctx)
+                        }
+                        if let Some(release) = self.updates.available()
+                            && ui
+                                .button(
+                                    RichText::new(format!("↓  v{}", release.version()))
+                                        .strong()
+                                        .color(accent(ui)),
+                                )
+                                .on_hover_text(t("updateAvailable"))
+                                .clicked()
+                        {
+                            self.i.page = updates::PAGE;
                         }
                         ui.add(Label::new(name).truncate());
                     });

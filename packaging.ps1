@@ -41,8 +41,16 @@ try {
         if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $temp).Hash){throw 'Staging failed'}
         if([IO.File]::Exists($destination)){
             if((Get-Item -LiteralPath $destination).VersionInfo.ProductName -ne 'Truck Save Studio'){throw 'Unexpected file at destination'}
+            if ((Get-FileHash -LiteralPath $destination).Hash -eq (Get-FileHash -LiteralPath $temp).Hash) {
+                Get-FileHash -LiteralPath $destination
+                return
+            }
             [IO.File]::Replace($temp,$destination,($temp+".old"))
-            Remove-Item -LiteralPath ($temp+".old")
+            if ((Get-FileHash -LiteralPath $destination).Hash -ne (Get-FileHash -LiteralPath $source).Hash) { throw 'Installed file mismatch' }
+            try { Remove-Item -LiteralPath ($temp+".old") }
+            catch [System.UnauthorizedAccessException], [System.IO.IOException] {
+                Write-Warning "Build installed. Close the previous instance before removing its locked file: $temp.old"
+            }
         }else{[IO.File]::Move($temp,$destination)}
         Get-FileHash -LiteralPath $destination
     }finally{

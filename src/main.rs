@@ -68,6 +68,7 @@ fn launch() -> anyhow::Result<()> {
         options,
         Box::new(move |cc| {
             let mut studio = ui::Studio::new(c, root, &cc.egui_ctx);
+            studio.start_updates(&cc.egui_ctx);
             studio.open_on_start(input);
             Ok(Box::new(studio))
         }),

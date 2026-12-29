@@ -92,7 +92,8 @@ pub(super) fn feedback(t: &Tr, s: &str) -> &'static str {
         "country" => "noCountry",
         "range" | "skill range" | "odometer" | "fuel" | "xp" | "money" | "volume" => "badValue",
         "Unsafe path" | "Reparse point" => "unsafe",
-        "roadInstall" | "roadFormat" | "roadMap" | "explorerFailed" | "editorFailed" | "noPlus"
+        "updateInvalid" | "updateInstallError" | "updateRestoreError" | "roadInstall"
+        | "roadFormat" | "roadMap" | "explorerFailed" | "editorFailed" | "noPlus"
         | "mapMismatch" | "pin" | "extension" | "invalidText" | "decoderStart" | "copyExists"
         | "exportType" | "manyLines" => s.split(": ").next().unwrap_or_default(),
         other if other.contains("timeout / output limit") => "timeout",

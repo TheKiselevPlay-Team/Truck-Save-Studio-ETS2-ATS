@@ -147,6 +147,52 @@ fn viewer_to_editor_to_confirmed_profile() -> Result<()> {
     Ok(())
 }
 #[test]
+fn updates_page_uses_local_notes_and_remembers_preferences() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let mut c: Config = serde_json::from_str(r#"{"language":"ru"}"#)?;
+    assert!(c.check_updates_on_start);
+    c.documents_paths
+        .insert(Game::Ets2, tmp.path().join("game"));
+    let mut app = Studio::new(c, tmp.path().to_owned(), &ctx);
+    settle(&mut app, &ctx)?;
+    app.i.page = 8;
+    press(&mut app, &ctx, "updates")?;
+    assert_eq!(app.i.page, updates::PAGE);
+    for (language, english) in [("ru", false), ("en", true)] {
+        app.c.language = language.into();
+        let tr = app.tr();
+        let output = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200., 1000.))),
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default().show(ctx, |ui| app.body(ui));
+            },
+        );
+        let labels = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Text(v) => Some(v.galley.text()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(labels.contains(&tr("updateCheck")));
+        let notes =
+            truck_save_studio::update::changes(truck_save_studio::update::CHANGELOG, english);
+        assert!(notes.iter().all(|line| labels.contains(&line.as_str())));
+    }
+    press(&mut app, &ctx, "updateAuto")?;
+    assert!(!app.c.check_updates_on_start);
+    let file = tmp.path().join("data/settings.json");
+    app.c.save(&file)?;
+    assert!(!Config::load(&file)?.check_updates_on_start);
+    Ok(())
+}
+
+#[test]
 fn map_save_skips_duplicate_discoveries_in_the_ui() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let ctx = Context::default();

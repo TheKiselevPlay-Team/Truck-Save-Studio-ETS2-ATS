@@ -28,7 +28,9 @@ The built-in road reader covers official Europe and USA map sectors. Use a compa
 
 ## Updating
 
-Close the editor and replace the EXE. Keep the `data` and `backups` folders. For build instructions, see the [project guide](guide.ru.md#сборка).
+From version 0.5.0, open **Updates**, review **What’s new**, choose **Download update**, then **Install and restart**. Save or discard pending Profile and Map edits first. The editor verifies SHA-256 before replacing its executable. Startup checks can be turned off in Settings.
+
+For 0.4.0 and earlier, download the new EXE once, close the editor and replace just that file. Keep the `data` and `backups` folders. For build instructions, see the [project guide](guide.ru.md#сборка).
 
 Please keep saves, personal paths and backup archives out of public issues.
 

@@ -2,6 +2,22 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.5.0 — 29 декабря 2026
+
+### Что нового
+
+- **Обновления внутри программы.** Откройте «Обновления», чтобы проверить версию, прочитать изменения и скачать новый EXE без перехода на сайт.
+- **Уведомление при запуске.** Если вышла новая версия, в верхней панели появится кнопка с её номером. Автоматическую проверку можно отключить.
+- **Установка по кнопке.** После проверки файла нажмите «Установить и перезапустить». Сначала сохраните или сбросьте правки профиля и карты. Настройки и резервные копии останутся на месте.
+- **Что нового на двух языках.** Описание текущей версии доступно без интернета. Для нового выпуска редактор показывает тот же список изменений, что и GitHub Releases.
+
+### What's new
+
+- **In-app updates.** Open Updates to check the latest version, read release notes and download the EXE without opening a browser.
+- **Startup notifications.** When a release is available, the toolbar shows its version. You can turn off automatic checks.
+- **Install and restart.** Save or discard profile and map edits first. The editor verifies the download and keeps your settings and backups.
+- **Bilingual release notes.** Read the installed version’s notes offline. New releases use the same notes published on GitHub.
+
 ## 0.4.0 — 29 декабря 2026
 
 ### Что нового

@@ -547,6 +547,12 @@ impl Studio {
                     self.c.density = if compact { "compact" } else { "comfortable" }.into()
                 }
             });
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut self.c.check_updates_on_start, t("updateAuto"));
+                if ui.button(t("updates")).clicked() {
+                    self.i.page = updates::PAGE;
+                }
+            });
         });
         card(ui, |ui| {
             ui.strong(t("decoder"));
