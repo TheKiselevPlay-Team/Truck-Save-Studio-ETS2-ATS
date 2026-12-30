@@ -18,7 +18,7 @@ fn edits() -> anyhow::Result<()> {
         p.join("profile.sii"),
         include_bytes!("fixtures/sample_profile.sii"),
     )?;
-    let mut save = Save::load(Game::Ats, &p, &s, None)?;
+    let mut save = Save::load(Game::Ats, &p, &s)?;
     let preview = |req| -> anyhow::Result<String> {
         Ok(String::from_utf8(
             save.plan(&[".a".into()], req)?.preview().to_vec(),

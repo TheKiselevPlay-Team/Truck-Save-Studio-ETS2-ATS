@@ -44,7 +44,7 @@ fn same_path_readable_without_decoder_and_restorable() -> Result<()> {
         let b = plan.apply(&store)?;
         assert_eq!(fs::read_to_string(&file)?, content);
         assert_eq!(detect_format(&file)?, Format::Text);
-        assert_eq!(read_text(&file, None)?.text, content);
+        assert_eq!(read_text(&file)?.text, content);
         assert_eq!(fs::read(b.dir.join(&b.manifest.files[0].path))?, INPUT);
         assert!(
             text::plan(

@@ -61,8 +61,8 @@ fn slot_and_game_binding() -> Result<()> {
         &info,
         "SiiNunit\n{\nsave_container : .i {\n version: 102\n info_version: 1\n dependencies: 0\n}\n}",
     )?;
-    assert!(!Save::load(Game::Ats, &p, &s, None)?.supported());
-    let save = Save::load(Game::Ets2, &p, &s, None)?;
+    assert!(!Save::load(Game::Ats, &p, &s)?.supported());
+    let save = Save::load(Game::Ets2, &p, &s)?;
     let plan = save.plan(&[], Request::Money(250))?;
     assert!(plan.apply(&store).is_err());
     let ets = Store {
@@ -73,12 +73,12 @@ fn slot_and_game_binding() -> Result<()> {
     assert!(plan.apply(&ets).is_err());
     assert_eq!(read(&f)?, initial);
     assert!(
-        Save::load(Game::Ets2, &p, &s, None)?
+        Save::load(Game::Ets2, &p, &s)?
             .plan(&[], Request::Money(250))
             .is_err()
     );
     fs::write(&f, b"ScsC")?;
-    assert!(decrypt_file(&f, None).is_err());
+    assert!(decrypt_file(&f).is_err());
     assert_eq!(read(&f)?, b"ScsC");
     Ok(())
 }
@@ -110,7 +110,7 @@ job_offer_data : .good {
 }
 }"#,
     )?;
-    let save = Save::load(Game::Ats, &p, &s, None)?;
+    let save = Save::load(Game::Ats, &p, &s)?;
     let w = World::from_save(&save);
     assert_eq!(w.cities.len(), 2);
     assert_eq!(w.offers.len(), 1);

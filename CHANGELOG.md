@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.6.0 — 30 декабря 2026
+
+### Что нового
+
+- **SII_Decrypt встроен в программу.** Больше не нужно отдельно скачивать декодер или указывать путь к нему. Выберите профиль и сохранение либо откройте файл в разделе «Расшифровка SII».
+- Расшифровка работает без интернета на временной копии файла. После обновления старый путь к декодеру игнорируется.
+
+### What's new
+
+- **SII_Decrypt is built in.** You no longer need to download a separate decoder or set its path. Select a profile and save slot or open a file in the SII decryption section.
+- Decoding works offline on a temporary copy of the file. The editor ignores the old decoder path after an update.
+
 ## 0.5.0 — 29 декабря 2026
 
 ### Что нового

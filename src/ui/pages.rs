@@ -1,14 +1,5 @@
 use super::*;
 use truck_save_studio::operation::Vehicle;
-pub(super) fn decoder(c: &Config) -> Result<Option<&Path>> {
-    if let Some(p) = c.decoder_path.as_ref() {
-        ensure!(
-            c.decoder_hash.as_ref() == Some(&backup::digest(&backup::read(p)?)),
-            "pin"
-        );
-    }
-    Ok(c.decoder_path.as_deref())
-}
 impl Studio {
     fn profiles(&mut self, ui: &mut Ui) {
         let t = self.tr();
@@ -520,12 +511,12 @@ impl Studio {
             if ui.button(t("compare")).clicked()
                 && let Some(slot) = slots.get(self.i.compare_index)
             {
-                let c = self.c.clone();
+                let game = self.c.last_game;
                 let a = self.world.clone();
                 let path = p.path.clone();
                 let dir = slot.path.clone();
                 self.start(ui.ctx(), "load", move || {
-                    let b = Save::load(c.last_game, &path, &dir, decoder(&c)?)?;
+                    let b = Save::load(game, &path, &dir)?;
                     Ok(Reply::Comparison(a.compare(&World::from_save(&b))))
                 })
             }

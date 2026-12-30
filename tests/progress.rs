@@ -30,7 +30,7 @@ fn fixture(store: &Store, name: &str, ids: &[u64], visits: usize) -> Result<Save
         ids.len()
     );
     fs::write(slot.join("game.sii"), game)?;
-    Save::load(store.game, &profile, &slot, None)
+    Save::load(store.game, &profile, &slot)
 }
 #[test]
 fn installed_roads_preserve_cities_progress_and_donor_transfer() -> Result<()> {
@@ -70,7 +70,7 @@ fn installed_roads_preserve_cities_progress_and_donor_transfer() -> Result<()> {
                 "SiiNunit\n{{\nuser_profile : .profile {{\n map_path: \"/map/{map}.mbd\"\n active_mods: 0\n}}\n}}"
             ),
         )?;
-        let load = || Save::load(game, profile, slot, None);
+        let load = || Save::load(game, profile, slot);
         let s = load()?;
         let before = fs::read(&s.file.path)?;
         let plan = s
@@ -171,12 +171,7 @@ fn profile_and_map_save_and_restore_independently() -> Result<()> {
         assert_eq!(text.matches("experience_points: 500\n").count(), 1);
         assert_eq!(before, fs::read(&a.file.path)?);
         let profile_backup = profile_plan.apply(&store)?;
-        let profile = Save::load(
-            game,
-            &a.profile,
-            a.file.path.parent().context("slot")?,
-            None,
-        )?;
+        let profile = Save::load(game, &a.profile, a.file.path.parent().context("slot")?)?;
         assert_eq!(Progress::read(&profile), edit);
         assert_eq!(profile.cities_to_open()?, 1);
         let plan = profile.map_plan(true, Some(&b))?;
@@ -197,12 +192,7 @@ fn profile_and_map_save_and_restore_independently() -> Result<()> {
         let backup = plan.apply(&store)?;
         assert_eq!(backup.manifest.files.len(), 1);
         assert_eq!(fs::read(&a.file.path)?, plan.preview());
-        let after = Save::load(
-            game,
-            &a.profile,
-            a.file.path.parent().context("slot")?,
-            None,
-        )?;
+        let after = Save::load(game, &a.profile, a.file.path.parent().context("slot")?)?;
         assert_eq!(Progress::read(&after), edit);
         assert_eq!(after.cities_to_open()?, 0);
         assert!(after.profile_plan(&edit).is_err());
@@ -245,12 +235,7 @@ fn no_new_roads_still_allows_city_unlocks() -> Result<()> {
         fs::write(&b.file.path, b"source changed")?;
         let backup = plan.apply(&store)?;
         assert_eq!(fs::read(&a.file.path)?, city_only.preview());
-        let after = Save::load(
-            game,
-            &a.profile,
-            a.file.path.parent().context("slot")?,
-            None,
-        )?;
+        let after = Save::load(game, &a.profile, a.file.path.parent().context("slot")?)?;
         assert!(after.map_changes(true, Some(&subset))?.is_none());
         store.restore_backup(&backup)?;
         assert_eq!(fs::read(&a.file.path)?, a.file.doc.serialize_sii());

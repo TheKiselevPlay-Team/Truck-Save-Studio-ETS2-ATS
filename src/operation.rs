@@ -207,14 +207,14 @@ fn fleet(d: &Document) -> Vec<Vehicle> {
     result
 }
 impl Save {
-    pub fn load(game: Game, profile: &Path, slot: &Path, decoder: Option<&Path>) -> Result<Self> {
+    pub fn load(game: Game, profile: &Path, slot: &Path) -> Result<Self> {
         ensure!(
             slot.parent() == Some(&profile.join("save")),
             "Slot mismatch"
         );
-        let file = decrypt_file(&slot.join("game.sii"), decoder)?;
+        let file = decrypt_file(&slot.join("game.sii"))?;
         let mut errors = Vec::new();
-        let mut optional = |path: PathBuf| match decrypt_file(&path, decoder) {
+        let mut optional = |path: PathBuf| match decrypt_file(&path) {
             Ok(v) => Some(v),
             Err(e) => {
                 errors.push(format!("{} • {e:#}", leaf(&path)));

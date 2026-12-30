@@ -25,13 +25,8 @@ pub(super) struct Preview {
     format: Format,
 }
 impl Preview {
-    fn load(path: &Path, c: &Config) -> Result<Self> {
-        let decoder = if detector::detect_format(path)? == Format::Text {
-            None
-        } else {
-            pages::decoder(c)?
-        };
-        let file = read_text(path, decoder)?;
+    fn load(path: &Path) -> Result<Self> {
+        let file = read_text(path)?;
         let mut starts = vec![0];
         for (offset, _) in file.text.match_indices('\n') {
             if offset + 1 < file.text.len() {
@@ -60,7 +55,6 @@ fn explorer_path_and_rows() -> Result<()> {
     std::fs::write(&path, "SiiNunit\r\n{\r\n# Тест\r\n}\r\n")?;
     let mut c = Config::default();
     c.documents_paths.insert(Game::Ets2, tmp.path().to_owned());
-    c.decoder_path = Some(tmp.path().join("missing.exe"));
     let ctx = Context::default();
     let mut app = Studio::new(c, tmp.path().into(), &ctx);
     app.open_on_start(Some(path.clone()));
@@ -238,14 +232,8 @@ impl Studio {
             input: Some(path.clone()),
             ..Default::default()
         };
-        let c = self.c.clone();
         self.start(ctx, "decoding", move || {
-            ensure!(
-                path.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("sii")),
-                "extension"
-            );
-            Ok(Reply::Text(Preview::load(&path, &c)?))
+            Ok(Reply::Text(Preview::load(&path)?))
         });
     }
     pub(super) fn decrypt_and_reveal(&mut self, ctx: &Context, path: PathBuf) {
@@ -407,11 +395,7 @@ impl Studio {
                 }
                 ui.label(t("dropSii"));
                 ui.weak(t("explorerHint"));
-                if let Some(exe) = self.c.decoder_path.as_ref() {
-                    label(ui, t("decoder"), exe.display())
-                } else {
-                    ui.label(t("noDecoder"));
-                }
+                ui.weak(t("decoderBuiltIn"));
             }
         });
         if convert {

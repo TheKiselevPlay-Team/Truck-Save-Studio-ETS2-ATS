@@ -14,7 +14,7 @@ A portable save editor for **Euro Truck Simulator 2** and **American Truck Simul
 
 1. Make a manual save, exit the game and let Steam finish syncing.
 2. Place `truck-save-studio.exe` in a writable folder and run it. Select **EN** in the toolbar.
-3. Pick a game, profile and save slot. For binary SII files, configure a trusted copy of [SII_Decrypt.exe](https://github.com/TheLazyTomcat/SII_Decrypt) in Settings. This utility is distributed separately.
+3. Pick a game, profile and save slot or drag an SII file into the window. **SII_Decrypt is built in.** It works offline without any path configuration.
 4. Review the file path and the proposed changes before applying them. The editor creates a backup before writing.
 
 ## What you can edit
@@ -35,3 +35,5 @@ For 0.4.0 and earlier, download the new EXE once, close the editor and replace j
 Please keep saves, personal paths and backup archives out of public issues.
 
 [MIT license](../LICENSE) · Independent community project. Euro Truck Simulator 2 and American Truck Simulator belong to SCS Software.
+
+[SII_Decrypt 1.5.3 source code](https://github.com/TheLazyTomcat/SII_Decrypt/tree/d1cd7921d4667de895288c7227c58df43b63bd21) · © 2016–2023 František Milt · [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). The build downloads the unmodified x64 tool and verifies its SHA-256 before embedding it.

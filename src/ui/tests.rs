@@ -352,7 +352,7 @@ fn scaled_pages() -> Result<()> {
         slot.join("info.sii"),
         "SiiNunit\n{\nsave_container : .info {\n version: 105\n info_version: 1\n dependencies: 0\n}\n}",
     )?;
-    let save = Save::load(Game::Ets2, &profile, &slot, None)?;
+    let save = Save::load(Game::Ets2, &profile, &slot)?;
     app.world = Arc::new(World::from_save(&save));
     app.i.original = progress::Progress::read(&save);
     app.save = Some(Arc::new(save));

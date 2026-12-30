@@ -7,7 +7,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     ops::Range,
-    os::windows::process::CommandExt,
+    os::windows::{fs::OpenOptionsExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -295,7 +295,7 @@ pub struct TextFile {
 }
 
 // The standalone reader does not require an editor schema or a sibling info.sii.
-pub fn read_text(path: &Path, decoder: Option<&Path>) -> Result<TextFile> {
+pub fn read_text(path: &Path) -> Result<TextFile> {
     ensure!(
         path.extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("sii")),
@@ -307,7 +307,7 @@ pub fn read_text(path: &Path, decoder: Option<&Path>) -> Result<TextFile> {
     tracing::info!(?format, "read SII");
     ensure!(format != Format::Unknown, "Unknown format");
     if format != Format::Text {
-        bytes = convert_copy(&bytes, decoder.context("SII_Decrypt.exe")?)?;
+        bytes = convert_copy(&bytes)?;
     }
     let text = String::from_utf8(bytes).context("invalidText")?;
     let body = text.trim_start_matches('\u{feff}').trim_start();
@@ -341,8 +341,8 @@ pub fn export_copy(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn decrypt_file(path: &Path, decoder: Option<&Path>) -> Result<Decoded> {
-    let TextFile { text, hash, format } = read_text(path, decoder)?;
+pub fn decrypt_file(path: &Path) -> Result<Decoded> {
+    let TextFile { text, hash, format } = read_text(path)?;
     let doc = parse_sii(text).inspect_err(|_| tracing::error!("parser"))?;
     Ok(Decoded {
         doc,
@@ -352,23 +352,46 @@ pub fn decrypt_file(path: &Path, decoder: Option<&Path>) -> Result<Decoded> {
     })
 }
 
-fn convert_copy(bytes: &[u8], exe: &Path) -> Result<Vec<u8>> {
+const DECODER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/SII_Decrypt.exe"));
+
+fn stage_decoder(exe: &Path) -> Result<fs::File> {
+    use std::io::{Read, Write};
+    fs::File::create_new(exe)
+        .and_then(|mut file| file.write_all(DECODER))
+        .context("decoderStart")?;
+    // Keep Windows from replacing or writing the checked image until it starts.
+    let lock = fs::File::options()
+        .read(true)
+        .share_mode(1)
+        .open(exe)
+        .context("decoderStart")?;
+    let mut staged = Vec::with_capacity(DECODER.len());
+    (&lock)
+        .take(DECODER.len() as u64 + 1)
+        .read_to_end(&mut staged)
+        .context("decoderIntegrity")?;
     ensure!(
-        exe.is_absolute()
-            && exe.is_file()
-            && exe
-                .file_name()
-                .is_some_and(|n| n.eq_ignore_ascii_case("SII_Decrypt.exe")),
-        "SII_Decrypt.exe"
+        digest(&staged) == env!("SII_DECODER_SHA256"),
+        "decoderIntegrity"
     );
-    let temp = tempfile::tempdir()?;
+    Ok(lock)
+}
+
+fn convert_copy(bytes: &[u8]) -> Result<Vec<u8>> {
+    let temp = tempfile::Builder::new()
+        .prefix("tss-sii-")
+        .tempdir()
+        .context("decoderStart")?;
+    let exe = std::path::absolute(temp.path().join("SII_Decrypt.exe"))?;
+    let lock = stage_decoder(&exe)?;
     let input = temp.path().join("input.sii");
     fs::write(&input, bytes)?;
+    let output = temp.path().join("output.sii");
     let stdout = temp.path().join("out");
     let stderr = temp.path().join("err");
-    tracing::info!("external conversion");
+    tracing::info!("built-in SII_Decrypt");
     let mut child = Command::new(exe)
-        .arg("input.sii")
+        .args(["input.sii", "output.sii"])
         .current_dir(temp.path())
         .creation_flags(0x08000000)
         .stdin(Stdio::null())
@@ -376,12 +399,14 @@ fn convert_copy(bytes: &[u8], exe: &Path) -> Result<Vec<u8>> {
         .stderr(fs::File::create(&stderr)?)
         .spawn()
         .context("decoderStart")?;
+    drop(lock);
     let start = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
         }
         if start.elapsed() > Duration::from_secs(45)
+            || fs::metadata(&output).is_ok_and(|m| m.len() > crate::backup::LIMIT)
             || [&stdout, &stderr]
                 .iter()
                 .any(|p| fs::metadata(p).is_ok_and(|m| m.len() > 1 << 20))
@@ -403,7 +428,7 @@ fn convert_copy(bytes: &[u8], exe: &Path) -> Result<Vec<u8>> {
         "SII_Decrypt.exe • {status} • stderr {} B",
         err.len()
     );
-    let bytes = read(&input)?;
+    let bytes = read(&output).context("decoderFailed")?;
     ensure!(
         Format::detect(&bytes) == Format::Text,
         "SII_Decrypt.exe • SiiNunit"

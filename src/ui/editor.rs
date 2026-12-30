@@ -75,7 +75,7 @@ impl Studio {
         };
         let profile = p.path.clone();
         let path = slot.path.clone();
-        let c = self.c.clone();
+        let game = self.c.last_game;
         self.i = Inputs {
             p: self.i.p,
             slot: self.i.slot,
@@ -86,7 +86,7 @@ impl Studio {
         self.save = None;
         self.world = Arc::default();
         self.start(ctx, "load", move || {
-            let s = Save::load(c.last_game, &profile, &path, pages::decoder(&c)?)?;
+            let s = Save::load(game, &profile, &path)?;
             let w = World::from_save(&s);
             Ok(Reply::Loaded(Arc::new(s), Arc::new(w), page))
         })
@@ -201,7 +201,6 @@ impl Studio {
     }
     fn plan_map(&mut self, ctx: &Context, map: MapDraft) {
         let Some(s) = self.save.clone() else { return };
-        let c = self.c.clone();
         let install = self.scan.install.clone();
         self.start(ctx, "preview", move || {
             let changes = if map.roads {
@@ -213,7 +212,7 @@ impl Studio {
                 let Some(profile) = dir.parent().and_then(Path::parent) else {
                     anyhow::bail!("mapMismatch")
                 };
-                let source = Save::load(s.game, profile, &dir, pages::decoder(&c)?)?;
+                let source = Save::load(s.game, profile, &dir)?;
                 s.map_changes(map.cities, Some(&source))?
             } else {
                 s.map_changes(map.cities, None)?

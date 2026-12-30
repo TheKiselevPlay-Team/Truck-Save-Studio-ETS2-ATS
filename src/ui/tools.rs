@@ -414,11 +414,7 @@ impl Studio {
                     .map(|p| p.slots.len())
                     .sum::<usize>(),
             );
-            if let Some(p) = &self.c.decoder_path {
-                label(ui, t("decoder"), p.display())
-            } else {
-                ui.weak(t("trust"));
-            }
+            label(ui, t("decoder"), "SII_Decrypt 1.5.3 · x64");
             for e in &self.scan.errors {
                 ui.colored_label(
                     ui.visuals().error_fg_color,
@@ -555,42 +551,11 @@ impl Studio {
             });
         });
         card(ui, |ui| {
-            ui.strong(t("decoder"));
-            ui.label(t("trust"));
+            ui.strong(t("decoderBuiltIn"));
+            ui.weak(t("decoderCopy"));
             if ui.button(t("chooseSii")).clicked() {
                 self.choose_sii(ui.ctx());
             }
-            if let Some(p) = &self.c.decoder_path {
-                ui.label(p.display().to_string());
-            }
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("SII_Decrypt.exe …").clicked()
-                    && let Some(path) = rfd::FileDialog::new()
-                        .add_filter("SII_Decrypt", &["exe"])
-                        .pick_file()
-                {
-                    if !path
-                        .file_name()
-                        .is_some_and(|name| name.eq_ignore_ascii_case("SII_Decrypt.exe"))
-                    {
-                        self.error = "SII_Decrypt.exe".into();
-                        return;
-                    }
-                    match backup::read(&path) {
-                        Ok(b) => {
-                            self.c.decoder_hash = Some(backup::digest(&b));
-                            self.c.decoder_path = Some(path);
-                            self.refresh(ui.ctx())
-                        }
-                        Err(e) => self.error = e.to_string(),
-                    }
-                }
-                if ui.button(t("clear")).clicked() {
-                    self.c.decoder_path = None;
-                    self.c.decoder_hash = None;
-                    self.refresh(ui.ctx())
-                }
-            });
             let g = self.c.last_game;
             for k in ["root", "install", "path"] {
                 ui.separator();

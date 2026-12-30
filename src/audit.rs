@@ -4,7 +4,7 @@ use truck_save_studio::{
     detector::{Format, scan},
     operation::Save,
 };
-pub fn audit(dir: &Path, decoder: Option<&Path>) -> anyhow::Result<()> {
+pub fn audit(dir: &Path) -> anyhow::Result<()> {
     use std::io::Write;
     let mut log =
         std::fs::File::create_new(dir.join(format!("audit-{}.log", uuid::Uuid::new_v4())))?;
@@ -32,7 +32,7 @@ pub fn audit(dir: &Path, decoder: Option<&Path>) -> anyhow::Result<()> {
                 .filter(|(_, s)| s.format == format)
                 .max_by_key(|(_, s)| &s.date)
             {
-                match Save::load(g, &p.path, &s.path, decoder) {
+                match Save::load(g, &p.path, &s.path) {
                     Ok(save) => {
                         if format == Format::ScsC {
                             use truck_save_studio::{

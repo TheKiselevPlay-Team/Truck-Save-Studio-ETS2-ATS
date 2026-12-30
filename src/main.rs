@@ -9,20 +9,11 @@ fn launch() -> anyhow::Result<()> {
         .to_owned();
     let data = root.join("data");
     std::fs::create_dir_all(&data)?;
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--audit")) {
+        return audit::audit(&data);
+    }
     let file = data.join("settings.json");
     let mut c = Config::load(&file)?;
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--audit")) {
-        if let Some(p) = &c.decoder_path {
-            anyhow::ensure!(
-                c.decoder_hash.as_ref()
-                    == Some(&truck_save_studio::backup::digest(
-                        &truck_save_studio::backup::read(p)?
-                    )),
-                "SII_Decrypt.exe"
-            );
-        }
-        return audit::audit(&data, c.decoder_path.as_deref());
-    }
     let mut args = std::env::args_os().skip(1);
     let input = match args.next() {
         Some(arg) if arg == "--open-sii" => args.next(),

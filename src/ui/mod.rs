@@ -650,6 +650,12 @@ impl Studio {
                 if ui.button(t("updates")).clicked() {
                     self.i.page = updates::PAGE;
                 }
+                ui.separator();
+                ui.label("SII_Decrypt 1.5.3  © 2016–2023 František Milt");
+                ui.horizontal_wrapped(|ui| {
+                    ui.hyperlink_to(t("decoderSource"), "https://github.com/TheLazyTomcat/SII_Decrypt/tree/d1cd7921d4667de895288c7227c58df43b63bd21");
+                    ui.hyperlink_to("Mozilla Public License 2.0", "https://www.mozilla.org/MPL/2.0/");
+                });
             }),
         }
     }
