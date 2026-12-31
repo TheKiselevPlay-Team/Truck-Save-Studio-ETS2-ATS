@@ -1,7 +1,49 @@
 use super::pages::combo;
 use super::*;
 use egui_extras::{Column, TableBuilder};
+use truck_save_studio::places::Places;
+
+#[derive(Default)]
+pub(super) struct ModNames {
+    pub(super) mods: Vec<String>,
+    names: Places,
+    pending: Option<mpsc::Receiver<Places>>,
+}
+
 impl Studio {
+    fn poll_map_names(&mut self, ctx: &Context) {
+        if let Some(save) = &self.save
+            && save.active_mods != self.map_names.mods
+        {
+            let root = self.c.root();
+            let mods = save.active_mods.clone();
+            let (tx, rx) = mpsc::channel();
+            self.map_names = ModNames {
+                mods: mods.clone(),
+                pending: Some(rx),
+                ..Default::default()
+            };
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let names = Places::active(&root, &mods);
+                if tx.send(names).is_ok() {
+                    ctx.request_repaint();
+                }
+            });
+        }
+        if let Some(rx) = &self.map_names.pending {
+            match rx.try_recv() {
+                Ok(names) => {
+                    self.map_names.names = names;
+                    self.map_names.pending = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.map_names.pending = None,
+                Err(mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(Duration::from_millis(500))
+                }
+            }
+        }
+    }
     fn scan_mods(&mut self, ui: &mut Ui) {
         let t = self.tr();
         if ui.button(t("mapscan")).clicked() {
@@ -13,6 +55,7 @@ impl Studio {
         }
     }
     pub(super) fn map(&mut self, ui: &mut Ui) {
+        self.poll_map_names(ui.ctx());
         let t = self.tr();
         if let Some(save) = self.save.clone() {
             self.map_editor(ui, &save);
@@ -31,16 +74,33 @@ impl Studio {
                     ),
                 );
                 self.scan_mods(ui);
+                if self.map_names.pending.is_some() {
+                    ui.spinner();
+                    ui.weak(t("loadingPlaces"));
+                }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.add(TextEdit::singleline(&mut self.i.search).hint_text(t("city")));
+                ui.add(TextEdit::singleline(&mut self.i.search).hint_text(t("placeSearch")));
             });
-            let q = self.i.search.to_lowercase();
-            let rows = w
+            let q = self.i.search.trim().to_lowercase();
+            let mut rows = w
                 .cities
                 .iter()
-                .filter(|(id, _)| id.contains(&q) || self.city_name(id).to_lowercase().contains(&q))
+                .filter_map(|(id, bases)| {
+                    let city = self.city_name(id);
+                    let country = self.city_country(&t, id);
+                    let key = city.to_lowercase();
+                    (q.is_empty()
+                        || id.contains(&q)
+                        || key.contains(&q)
+                        || country.to_lowercase().contains(&q)
+                        || self.definition(id).is_some_and(|d| {
+                            d.original.to_lowercase().contains(&q) || d.country.contains(&q)
+                        }))
+                    .then_some((key, id, bases.len(), city, country))
+                })
                 .collect::<Vec<_>>();
+            rows.sort_by(|a, b| a.0.cmp(&b.0));
             TableBuilder::new(ui)
                 .striped(true)
                 .max_scroll_height(250.)
@@ -56,32 +116,34 @@ impl Studio {
                 })
                 .body(|body| {
                     body.rows(28., rows.len(), |mut row| {
-                        let (id, bases) = rows[row.index()];
+                        let (_, id, count, title, country) = &rows[row.index()];
                         row.col(|ui| {
-                            let title = self.city_name(id);
-                            if ui.selectable_label(self.i.city == *id, title).clicked() {
-                                self.i.city = id.clone();
+                            if ui
+                                .selectable_label(self.i.city == **id, title)
+                                .on_hover_text(format!("{title} · {id}"))
+                                .clicked()
+                            {
+                                self.i.city = (*id).clone();
                                 self.i.translation.clear()
                             }
                         });
                         row.col(|ui| {
-                            ui.label(
-                                self.definition(id)
-                                    .map(|d| locale::country(&t, &d.2))
-                                    .unwrap_or(t("notfound")),
-                            );
+                            ui.add(Label::new(country).truncate())
+                                .on_hover_text(country);
                         });
                         row.col(|ui| {
-                            ui.label(bases.len().to_string());
+                            ui.label(count.to_string());
                         });
                     })
                 });
             if let Some(bases) = w.cities.get(&self.i.city) {
                 let id = self.i.city.clone();
+                label(ui, t("city"), self.city_name(&id));
+                label(ui, t("country"), self.city_country(&t, &id));
                 label(ui, "ID", &id);
-                if let Some((src, name, _)) = self.definition(&id) {
-                    label(ui, t("origin"), name);
-                    label(ui, t("source"), src);
+                if let Some(city) = self.definition(&id) {
+                    label(ui, t("origin"), &city.original);
+                    label(ui, t("source"), &city.source);
                 }
                 ui.horizontal_wrapped(|ui| {
                     ui.text_edit_singleline(&mut self.i.translation);
@@ -99,7 +161,19 @@ impl Studio {
             ui.strong(t("progress"));
             for (k, v) in &w.progress {
                 ui.collapsing(format!("{}    {}", field(&t, k), v.len()), |ui| {
-                    ui.label(v.iter().take(200).cloned().collect::<Vec<_>>().join("   "));
+                    ui.label(
+                        v.iter()
+                            .take(200)
+                            .map(|id| {
+                                if k == "visited_cities" {
+                                    self.city_name(id)
+                                } else {
+                                    id.clone()
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                            .join("   "),
+                    );
                 });
             }
             ui.collapsing(format!("{}   {}", t("garages"), w.garages.len()), |ui| {
@@ -109,7 +183,12 @@ impl Studio {
                     .show_rows(ui, 24., w.garages.len(), |ui, range| {
                         for i in range {
                             if let Some((id, status)) = w.garages[i].split_once(" • status ") {
-                                ui.label(format!("{id}   •   {} {status}", t("status")));
+                                let city = id
+                                    .strip_prefix("garage.")
+                                    .map(|c| self.city_name(c))
+                                    .unwrap_or_else(|| id.to_owned());
+                                ui.label(format!("{city}   •   {} {status}", t("status")))
+                                    .on_hover_text(id);
                             }
                         }
                     });
@@ -117,45 +196,150 @@ impl Studio {
             self.compare(ui);
         });
     }
-    fn definition(&self, id: &str) -> Option<&(String, String, String)> {
-        self.catalog
+    fn definition(&self, id: &str) -> Option<&truck_save_studio::places::City> {
+        self.map_names
             .names
+            .cities
             .get(id)
-            .filter(|a| a.len() == 1)
-            .and_then(|a| a.first())
+            .or_else(|| self.scan.places.cities.get(id))
+            .or_else(|| {
+                self.catalog
+                    .names
+                    .get(id)
+                    .filter(|a| a.len() == 1)
+                    .and_then(|a| a.first())
+            })
     }
     fn key(&self, id: &str) -> String {
-        format!(
-            "{}|{}|{id}",
-            self.c.last_game.short(),
-            self.definition(id).map(|a| a.0.as_str()).unwrap_or("save")
-        )
+        let game = self.c.last_game.short();
+        let source = self
+            .definition(id)
+            .map(|a| a.source.as_str())
+            .unwrap_or("save");
+        // Preserve the original Russian translation keys across upgrades.
+        if self.c.language == "en" {
+            format!("en|{game}|{source}|{id}")
+        } else {
+            format!("{game}|{source}|{id}")
+        }
     }
     pub(super) fn city_name(&self, id: &str) -> String {
-        let original = self.definition(id).map(|v| v.1.as_str()).unwrap_or(id);
-        if self.c.language == "ru" {
-            let fallback = match (self.c.last_game, id) {
-                (Game::Ets2, "berlin") => "Берлин",
-                (Game::Ets2, "munchen") => "Мюнхен",
-                (Game::Ets2, "paris") => "Париж",
-                (Game::Ets2, "london") => "Лондон",
-                (Game::Ats, "las_vegas") => "Лас-Вегас",
-                (Game::Ats, "los_angeles") => "Лос-Анджелес",
-                _ => original,
-            };
-            let name = self
+        let ru = self.c.language == "ru";
+        if !self.c.translations.is_empty() {
+            if let Some(name) = self.c.translations.get(&self.key(id)) {
+                return name.clone();
+            }
+            let prefix = if ru { "" } else { "en|" };
+            if let Some(old) = self
                 .c
                 .translations
-                .get(&self.key(id))
-                .map(String::as_str)
-                .unwrap_or(fallback);
-            if name != original {
-                return format!("{name}   /   {original}");
+                .get(&format!("{prefix}{}|save|{id}", self.c.last_game.short()))
+            {
+                return old.clone();
             }
         }
-        original.into()
+        if let Some(city) = self.definition(id) {
+            let name = self
+                .map_names
+                .names
+                .label(&city.key, ru)
+                .or_else(|| self.map_names.names.label(id, ru))
+                .or_else(|| {
+                    self.catalog
+                        .locales
+                        .get(&city.source)
+                        .and_then(|p| p.label(&city.key, ru))
+                })
+                .or_else(|| self.scan.places.label(&city.key, ru))
+                .or_else(|| {
+                    self.scan
+                        .places
+                        .cities
+                        .get(id)
+                        .and_then(|c| self.scan.places.label(&c.key, ru))
+                });
+            if let Some(name) = name {
+                return name.to_owned();
+            }
+            if !ru {
+                return city.original.clone();
+            }
+        }
+        if let Some((russian, english, _)) = self.fallback_city(id) {
+            return if ru { russian } else { english }.into();
+        }
+        self.definition(id)
+            .map(|d| d.original.clone())
+            .unwrap_or_else(|| id.to_owned())
+    }
+    fn fallback_city(&self, id: &str) -> Option<(&'static str, &'static str, &'static str)> {
+        Some(match (self.c.last_game, id) {
+            (Game::Ets2, "berlin") => ("Берлин", "Berlin", "germany"),
+            (Game::Ets2, "munchen") => ("Мюнхен", "Munich", "germany"),
+            (Game::Ets2, "london") => ("Лондон", "London", "uk"),
+            (Game::Ets2, "paris") => ("Париж", "Paris", "france"),
+            (Game::Ats, "las_vegas") => ("Лас-Вегас", "Las Vegas", "usa"),
+            (Game::Ats, "los_angeles") => ("Лос-Анджелес", "Los Angeles", "usa"),
+            (Game::Ets2, "artand") => ("Артанд", "Ártánd", "hungary"),
+            (Game::Ets2, "europoort") => ("Европорт", "Europoort", "netherlands"),
+            (Game::Ets2, "giurgiu") => ("Джурджу", "Giurgiu", "romania"),
+            (Game::Ets2, "hamzabeyli") => ("Хамзабейли", "Hamzabeyli", "turkey"),
+            (Game::Ets2, "kapikule") => ("Капыкуле", "Kapıkule", "turkey"),
+            (Game::Ets2, "nadlac") => ("Нэдлак", "Nădlac", "romania"),
+            (_, "x_village") => ("Зимняя страна", "Winterland", "x_land"),
+            _ => return None,
+        })
+    }
+    fn city_country(&self, t: &Tr, id: &str) -> String {
+        let city = self.definition(id);
+        let region = city
+            .map(|d| d.country.as_str())
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.fallback_city(id).map(|v| v.2))
+            .unwrap_or("?");
+        let ru = self.c.language == "ru";
+        if self.scan.places.region(region, ru).is_some() || locale::country(t, region) != region {
+            return self.country_name(t, region);
+        }
+        if let Some((name, _)) = city
+            .and_then(|c| self.catalog.locales.get(&c.source))
+            .and_then(|p| p.region(region, ru))
+            && !name.is_empty()
+            && name != "_"
+            && !name.contains("@@")
+        {
+            return name.to_owned();
+        }
+        self.country_name(t, region)
+    }
+    fn country_name(&self, t: &Tr, region: &str) -> String {
+        let ru = self.c.language == "ru";
+        if self.c.last_game == Game::Ats
+            && let Some((name, true)) = self.scan.places.region(region, ru)
+        {
+            return format!("{} · {name}", t("country.usa"));
+        }
+        let translated = locale::country(t, region);
+        if translated != region {
+            return translated.to_owned();
+        }
+        if let Some((name, state)) = self
+            .scan
+            .places
+            .region(region, ru)
+            .or_else(|| self.map_names.names.region(region, ru))
+        {
+            if state && self.c.last_game == Game::Ats {
+                return format!("{} · {name}", t("country.usa"));
+            }
+            if !name.is_empty() && name != "_" && !name.contains("@@") {
+                return name.to_owned();
+            }
+        }
+        t("notfound").to_owned()
     }
     pub(super) fn jobs(&mut self, ui: &mut Ui) {
+        self.poll_map_names(ui.ctx());
         let t = self.tr();
         let w = self.world.clone();
         card(ui, |ui| {
@@ -182,15 +366,19 @@ impl Studio {
                     let countries = w
                         .cities
                         .keys()
-                        .filter_map(|id| self.definition(id).map(|d| d.2.clone()))
+                        .filter_map(|id| {
+                            self.definition(id)
+                                .map(|d| d.country.clone())
+                                .filter(|c| !c.is_empty())
+                        })
                         .collect::<std::collections::BTreeSet<_>>();
                     let before = country.clone();
                     if !countries.is_empty() {
                         ComboBox::from_label(t("country"))
                             .selected_text(if country.is_empty() {
-                                t("all")
+                                t("all").to_owned()
                             } else {
-                                locale::country(&t, &country)
+                                self.country_name(&t, &country)
                             })
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(&mut country, String::new(), t("all"));
@@ -198,7 +386,7 @@ impl Studio {
                                     ui.selectable_value(
                                         &mut country,
                                         id.clone(),
-                                        locale::country(&t, &id),
+                                        self.country_name(&t, &id),
                                     )
                                     .on_hover_text(id);
                                 }
@@ -221,7 +409,9 @@ impl Studio {
                             for (id, sites) in &w.cities {
                                 if !sites.is_empty()
                                     && (country.is_empty()
-                                        || self.definition(id).is_some_and(|d| d.2 == country))
+                                        || self
+                                            .definition(id)
+                                            .is_some_and(|d| d.country == country))
                                 {
                                     ui.selectable_value(&mut city, id.clone(), self.city_name(id));
                                 }
@@ -239,7 +429,7 @@ impl Studio {
                             .filter(|(k, _)| {
                                 (city.is_empty() || **k == city)
                                     && (country.is_empty()
-                                        || self.definition(k).is_some_and(|d| d.2 == country))
+                                        || self.definition(k).is_some_and(|d| d.country == country))
                             })
                             .flat_map(|(_, v)| v.iter().cloned()),
                     );
@@ -281,12 +471,12 @@ impl Studio {
                             || o.from
                                 .rsplit_once('.')
                                 .and_then(|(_, city)| self.definition(city))
-                                .is_some_and(|d| d.2 == self.i.from_country))
+                                .is_some_and(|d| d.country == self.i.from_country))
                         && (self.i.to_country.is_empty()
                             || o.to
                                 .rsplit_once('.')
                                 .and_then(|(_, city)| self.definition(city))
-                                .is_some_and(|d| d.2 == self.i.to_country))
+                                .is_some_and(|d| d.country == self.i.to_country))
                         && (self.i.from.is_empty() || o.from == self.i.from)
                         && (self.i.to.is_empty() || o.to == self.i.to)
                         && (self.i.cargo.is_empty() || o.cargo == self.i.cargo)
@@ -529,6 +719,7 @@ impl Studio {
                         .selectable_value(&mut self.c.language, lang.into(), name)
                         .changed()
                     {
+                        self.i.translation.clear();
                         ui.ctx().request_discard("language");
                     }
                 }

@@ -42,13 +42,13 @@ fn block(file: &mut File, offset: u64, size: u32, plain: usize) -> Result<Vec<u8
     }
 }
 
-pub(super) struct Archive {
+pub(crate) struct Archive {
     file: File,
     entries: Vec<u8>,
     meta: Vec<u8>,
 }
 impl Archive {
-    pub(super) fn open(path: &Path) -> Result<Self> {
+    pub(crate) fn open(path: &Path) -> Result<Self> {
         let mut file = File::open(path)?;
         let mut h = [0u8; 48];
         file.read_exact(&mut h)?;
@@ -75,6 +75,14 @@ impl Archive {
     }
 
     pub(super) fn get(&mut self, path: &str, dir: bool) -> Result<Option<Vec<u8>>> {
+        self.get_limited(path, dir, 64 << 20)
+    }
+    pub(crate) fn get_limited(
+        &mut self,
+        path: &str,
+        dir: bool,
+        limit: usize,
+    ) -> Result<Option<Vec<u8>>> {
         let key = cityhash_102_rs::city_hash_64(path.as_bytes());
         let (mut lo, mut hi) = (0, self.entries.len() / 16);
         while lo < hi {
@@ -89,6 +97,7 @@ impl Archive {
                     let pos = (field & 0x00ff_ffff) as usize * 4;
                     let size = num(&self.meta, pos)?;
                     let plain = num(&self.meta, pos + 4)? as usize;
+                    ensure!(plain <= limit, "archive size limit");
                     let off = u64::from(num(&self.meta, pos + 12)?) * 16;
                     return block(&mut self.file, off, size, plain).map(Some);
                 }
@@ -96,7 +105,7 @@ impl Archive {
         }
         Ok(None)
     }
-    pub(super) fn list(&mut self, path: &str) -> Result<Vec<String>> {
+    pub(crate) fn list(&mut self, path: &str) -> Result<Vec<String>> {
         let Some(data) = self.get(path, true)? else {
             return Ok(vec![]);
         };

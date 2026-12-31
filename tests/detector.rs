@@ -9,6 +9,7 @@ fn profiles_and_formats() -> anyhow::Result<()> {
         };
         let r = d.path().join(g.name());
         c.documents_paths.insert(g, r.clone());
+        c.installs.insert(g, d.path().join("install"));
         for n in [
             "profiles",
             "steam_profiles(1.0).bak",

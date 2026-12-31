@@ -103,6 +103,7 @@ pub struct Studio {
     save: Option<Arc<Save>>,
     world: Arc<World>,
     catalog: Arc<Catalog>,
+    map_names: tools::ModNames,
     i: Inputs,
     rx: Option<mpsc::Receiver<Result<Reply>>>,
     task: String,
@@ -126,6 +127,7 @@ impl Studio {
             save: None,
             world: Arc::default(),
             catalog: Arc::default(),
+            map_names: Default::default(),
             i: Inputs::default(),
             rx: None,
             task: String::new(),
@@ -184,6 +186,7 @@ impl Studio {
         self.save = None;
         self.world = Arc::default();
         self.catalog = Arc::default();
+        self.map_names = Default::default();
         self.scan = Scan::default();
         self.backups.clear();
         self.i = Inputs {
@@ -234,6 +237,9 @@ impl Studio {
                 self.backups = b
             }
             Ok(Reply::Loaded(s, w, page)) => {
+                if self.map_names.mods != s.active_mods {
+                    self.map_names = Default::default();
+                }
                 self.i.page = page;
                 self.i.fuel = 100;
                 self.i.original = progress::Progress::read(&s);
@@ -763,6 +769,7 @@ impl eframe::App for Studio {
                             .clicked()
                         {
                             self.c.language = lang.into();
+                            self.i.translation.clear();
                             ctx.request_discard("language");
                         }
                         if self.i.page == 10 && self.reader.input.is_some() {

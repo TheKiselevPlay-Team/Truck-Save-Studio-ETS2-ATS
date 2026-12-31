@@ -66,6 +66,7 @@ pub struct Profile {
 }
 #[derive(Default)]
 pub struct Scan {
+    pub places: Box<crate::places::Places>,
     pub profiles: Vec<Profile>,
     pub errors: Vec<String>,
     pub install: Option<PathBuf>,
@@ -183,6 +184,7 @@ pub fn scan(c: &Config) -> Scan {
     if let Some(i) = &s.install
         && let Ok(entries) = fs::read_dir(i)
     {
+        s.places = Box::new(crate::places::Places::installed(g, i));
         for entry in entries {
             match entry {
                 Ok(e) => {

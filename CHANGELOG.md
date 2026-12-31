@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.6.2 — 31 декабря 2026
+
+### Что нового
+
+- В разделе «Карта» названия городов и стран меняются вместе с языком программы. В ATS рядом со страной показан штат. Поиск работает по городу, стране, штату и ID.
+- Названия из установленных игр и DLC загружаются автоматически. Поддерживаемые локальные моды читаются в фоне. Если перевода нет, остаётся исходное название или ID. Свой перевод можно сохранить отдельно для каждого языка.
+
+### What's new
+
+- On the Map page, city and country names follow the interface language. ATS also shows the state. Search by city, country, state or ID.
+- Names load automatically from the installed games and DLC. Supported local mods load in the background. Missing translations fall back to the original name or ID. Custom translations are saved separately for each language.
+
 ## 0.6.1 — 31 декабря 2026
 
 ### Что нового

@@ -1,11 +1,15 @@
 [package]
 name = "truck-save-studio"
-version = "0.6.1"
+version = "0.6.2"
 edition = "2024"
 license = "MIT"
 
 [profile.dev]
 debug = 0
+
+# CityHash uses wrapping unsigned arithmetic for archive entry paths.
+[profile.dev.package.cityhash-102-rs]
+overflow-checks = false
 
 [build-dependencies]
 sha2 = "0.10"

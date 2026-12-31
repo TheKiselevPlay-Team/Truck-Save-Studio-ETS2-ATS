@@ -1,6 +1,6 @@
 //! Discovery IDs from the user's installed, unmodified game sectors.
 //! The archive index is used only for lookups. No game content is extracted to disk.
-mod archive;
+pub(crate) mod archive;
 mod sector;
 
 use crate::config::Game;
@@ -50,6 +50,16 @@ const USA: &[Region] = &[
     (50, "ats_illinois", "il"),
     (53, "ats_southdak", "sd"),
 ];
+
+pub(crate) fn map_archives(game: Game) -> impl Iterator<Item = String> {
+    let regions = match game {
+        Game::Ets2 => EUROPE,
+        Game::Ats => USA,
+    };
+    regions
+        .iter()
+        .map(|(_, _, suffix)| format!("dlc_{suffix}.scs"))
+}
 
 // Border sectors can require two DLCs, even when stored in base_map.scs.
 // Unknown guards stay disabled.

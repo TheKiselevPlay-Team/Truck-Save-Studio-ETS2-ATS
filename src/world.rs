@@ -1,6 +1,7 @@
 use crate::{
     detector::leaf,
     operation::Save,
+    places::{City, Places},
     sii::{Document, parse_sii},
 };
 use anyhow::{Context, Result, ensure};
@@ -135,7 +136,8 @@ pub struct Catalog {
     pub sources: Vec<String>,
     pub diagnostics: Vec<String>,
     pub defs: BTreeMap<String, Vec<String>>,
-    pub names: BTreeMap<String, Vec<(String, String, String)>>,
+    pub names: BTreeMap<String, Vec<City>>,
+    pub locales: BTreeMap<String, Places>,
     pub conflicts: Vec<String>,
     pub counts: BTreeMap<String, usize>,
     pub deps: Vec<String>,
@@ -210,6 +212,7 @@ impl Catalog {
         f.read_exact(&mut magic)?;
         ensure!(&magic[..2] == b"PK", "HashFS / ?");
         let mut zip = zip::ZipArchive::new(f)?;
+        let mut places = Places::default();
         ensure!(zip.len() <= 40000, "40000");
         for i in 0..zip.len() {
             let e = zip.by_index_raw(i)?;
@@ -226,6 +229,14 @@ impl Catalog {
         for i in 0..zip.len() {
             let path = zip.name_for_index(i).context("ZIP")?.to_lowercase();
             let relative = path.strip_prefix("base/").unwrap_or(&path);
+            let locale = match relative.split('/').collect::<Vec<_>>().as_slice() {
+                ["locale", lang @ ("ru_ru" | "en_us" | "en_gb"), file]
+                    if file.ends_with(".sii") || file.ends_with(".sui") =>
+                {
+                    Some(*lang == "ru_ru")
+                }
+                _ => None,
+            };
             if let Some(k) = category(relative) {
                 *self.counts.entry(k.into()).or_default() += 1;
                 if !relative.ends_with(".sii") && !relative.ends_with(".sui") {
@@ -239,10 +250,13 @@ impl Catalog {
                 if !matches!(k, "city" | "country" | "company" | "cargo") {
                     continue;
                 }
-            } else if relative != "manifest.sii" {
+            } else if relative != "manifest.sii" && locale.is_none() {
                 continue;
             }
             let file = zip.by_index(i)?;
+            if locale.is_some() && file.size() > 1 << 20 {
+                continue;
+            }
             ensure!(
                 file.size() <= 1 << 20 && self.bytes < 64 << 20,
                 "SII • limit"
@@ -251,6 +265,14 @@ impl Catalog {
             file.take((1 << 20) + 1).read_to_string(&mut buf)?;
             self.bytes += buf.len() as u64;
             ensure!(buf.len() <= 1 << 20, "1 MiB");
+            if let Some(russian) = locale {
+                places.translations(russian, &buf);
+                continue;
+            }
+            if relative.starts_with("def/city") || relative.starts_with("def/country") {
+                places.definitions(name, &buf);
+                continue;
+            }
             let parsed = if relative.ends_with(".sui") {
                 parse_sii(format!("SiiNunit\n{{\n{buf}\n}}"))
             } else {
@@ -265,6 +287,13 @@ impl Catalog {
                 }
             }
         }
+        if !places.cities.is_empty() {
+            places.keep_labels();
+            for (id, city) in std::mem::take(&mut places.cities) {
+                self.names.entry(id).or_default().push(city);
+            }
+            self.locales.insert(name.into(), places);
+        }
         Ok(())
     }
     fn add(&mut self, source: &str, d: &Document) {
@@ -275,17 +304,6 @@ impl Catalog {
                         self.deps.push(format!("{source} • {k} • {v}"))
                     }
                 }
-            }
-            if u.kind == "city_data"
-                && let Some(id) = u.id.strip_prefix("city.")
-            {
-                let label = d.find_field(u, "city_name").unwrap_or(id).trim_matches('"');
-                let country = d.find_field(u, "country").unwrap_or("?");
-                self.names.entry(id.into()).or_default().push((
-                    source.into(),
-                    label.into(),
-                    country.into(),
-                ));
             }
         }
     }

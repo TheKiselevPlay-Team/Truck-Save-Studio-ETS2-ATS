@@ -20,7 +20,7 @@ A portable save editor for **Euro Truck Simulator 2** and **American Truck Simul
 ## What you can edit
 
 - **Profile** — money, experience, level, skills and ADR permits.
-- **Map** — unlock cities with companies and discover roads independently. Read the installed base map and supported DLCs, or import discoveries from a compatible save.
+- **Map** — search for cities, countries and states in English or Russian. The editor reads installed game, DLC and supported local mod names. Untranslated cities keep their original name or ID. Unlock cities and roads independently or import discoveries from a compatible save.
 - **Vehicles** — inspect owned trucks and trailers and edit supported mileage and wear fields.
 - **SII files** — preview text, export a copy or convert `game.sii` for use in a text editor.
 

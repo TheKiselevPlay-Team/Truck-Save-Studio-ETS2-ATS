@@ -68,6 +68,9 @@ fn game_file_actions_stay_in_the_top_toolbar() -> Result<()> {
     std::fs::write(&path, original)?;
     let mut c = Config::default();
     c.documents_paths.insert(Game::Ets2, root);
+    c.installs
+        .entry(Game::Ets2)
+        .or_insert_with(|| tmp.path().join("install"));
     let mut app = Studio::new(c, tmp.path().into(), &ctx);
     settle(&mut app, &ctx)?;
     app.i.page = 10;
@@ -128,6 +131,9 @@ fn decrypt_reveal_confirmation_and_restore() -> Result<()> {
     let mut c = Config::default();
     c.documents_paths
         .insert(Game::Ets2, tmp.path().join("game"));
+    c.installs
+        .entry(Game::Ets2)
+        .or_insert_with(|| tmp.path().join("install"));
     let mut app = Studio::new(c, tmp.path().into(), &ctx);
     settle(&mut app, &ctx)?;
     let path = tmp.path().join("game.sii");
@@ -181,6 +187,9 @@ fn viewer_to_editor_to_confirmed_profile() -> Result<()> {
     )?;
     let mut c = Config::default();
     c.documents_paths.insert(Game::Ets2, game);
+    c.installs
+        .entry(Game::Ets2)
+        .or_insert_with(|| tmp.path().join("install"));
     let mut app = Studio::new(c, tmp.path().into(), &ctx);
     settle(&mut app, &ctx)?;
     app.i.page = 10;
@@ -220,6 +229,9 @@ fn updates_page_uses_local_notes_and_remembers_preferences() -> Result<()> {
     assert!(c.check_updates_on_start);
     c.documents_paths
         .insert(Game::Ets2, tmp.path().join("game"));
+    c.installs
+        .entry(Game::Ets2)
+        .or_insert_with(|| tmp.path().join("install"));
     let mut app = Studio::new(c, tmp.path().to_owned(), &ctx);
     settle(&mut app, &ctx)?;
     app.i.page = 8;
@@ -295,6 +307,30 @@ fn map_save_skips_duplicate_discoveries_in_the_ui() -> Result<()> {
     app.i.page = 4;
     app.select_slot(Some(0), Some(0));
     press(&mut app, &ctx, "editMap")?;
+    for (lang, city, country) in [("en", "Berlin", "Germany"), ("ru", "Берлин", "Германия")]
+    {
+        app.c.language = lang.into();
+        app.i.search = country.to_lowercase();
+        let output = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200., 1200.))),
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default().show(ctx, |ui| app.body(ui));
+            },
+        );
+        for title in [city, country] {
+            assert!(
+                output
+                    .shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape, Shape::Text(text) if text.galley.text()==title)),
+                "missing {title}"
+            );
+        }
+    }
+    app.i.search.clear();
     // Switching to the checkbox must discard the donor. Switching back
     // must discard the checkbox even in the other interface language.
     press(&mut app, &ctx, "keepRoads")?;
@@ -356,6 +392,9 @@ fn map_and_profile_drafts_survive_saving_the_other_page() -> Result<()> {
         )?;
         let mut c = Config::default();
         c.documents_paths.insert(Game::Ets2, game);
+        c.installs
+            .entry(Game::Ets2)
+            .or_insert_with(|| tmp.path().join("install"));
         let mut app = Studio::new(c, tmp.path().into(), &ctx);
         settle(&mut app, &ctx)?;
         app.i.page = 4;
@@ -398,6 +437,9 @@ fn scaled_pages() -> Result<()> {
     let ctx = Context::default();
     let mut c = Config::default();
     c.documents_paths.insert(Game::Ets2, tmp.path().to_owned());
+    c.installs
+        .entry(Game::Ets2)
+        .or_insert_with(|| tmp.path().join("install"));
     let mut app = Studio::new(c, tmp.path().into(), &ctx);
     for _tick in 0..1000 {
         app.poll(&ctx);

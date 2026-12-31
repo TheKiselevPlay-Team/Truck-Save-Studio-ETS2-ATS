@@ -56,6 +56,9 @@ fn explorer_path_and_rows() -> Result<()> {
     let mut c = Config::default();
     c.documents_paths.insert(Game::Ets2, tmp.path().to_owned());
     let ctx = Context::default();
+    c.installs
+        .entry(Game::Ets2)
+        .or_insert_with(|| tmp.path().join("install"));
     let mut app = Studio::new(c, tmp.path().into(), &ctx);
     app.open_on_start(Some(path.clone()));
     for _attempt in 0..500 {

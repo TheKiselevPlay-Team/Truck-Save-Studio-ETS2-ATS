@@ -1,5 +1,52 @@
 use std::{fs, io::Write};
+use truck_save_studio::places::Places;
 use truck_save_studio::world::Catalog;
+
+#[test]
+fn active_city_and_region_names_follow_language_and_profile() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    fs::create_dir(dir.path().join("mod"))?;
+    let mut zip = zip::ZipWriter::new(fs::File::create(dir.path().join("mod/Test.scs"))?);
+    for (path, data) in [
+        (
+            "def/city/demo.sui",
+            "city_data : city.Demo\n{\n city_name: \"Sample\"\n city_name_localized: \"@@town@@\"\n country: Texas\n}",
+        ),
+        (
+            "def/country/texas.sui",
+            "country_data: country.data.texas {\n name: \"Texas\"\n iso_country_code: usTX\n name_localized: \"@@state@@\"\n}",
+        ),
+        (
+            "locale/en_us/local.override.sii",
+            "key[]: \"town\"\nval[]: \"New Town\"\nkey[]: \"state\"\nval[]: \"Texas\"",
+        ),
+        (
+            "locale/ru_ru/localization.sui",
+            "key[]: \"town\"\nval[]: \"Новый город\"\nkey[]: \"state\"\nval[]: \"Техас\"",
+        ),
+    ] {
+        zip.start_file(path, zip::write::SimpleFileOptions::default())?;
+        zip.write_all(data.as_bytes())?;
+    }
+    zip.finish()?;
+    let places = Places::active(dir.path(), &[r#""test|Example""#.into()]);
+    let city = &places.cities["demo"];
+    assert_eq!(places.label(&city.key, true), Some("Новый город"));
+    assert_eq!(places.label(&city.key, false), Some("New Town"));
+    assert_eq!(places.region(&city.country, true), Some(("Техас", true)));
+    assert_eq!(places.region(&city.country, false), Some(("Texas", true)));
+    assert!(
+        Places::active(dir.path(), &["other|Example".into()])
+            .cities
+            .is_empty()
+    );
+    assert!(
+        Places::active(dir.path(), &["../test|Example".into()])
+            .cities
+            .is_empty()
+    );
+    Ok(())
+}
 #[test]
 fn zip_isolation() -> anyhow::Result<()> {
     let t = tempfile::tempdir()?;
