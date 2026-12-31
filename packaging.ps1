@@ -29,31 +29,10 @@ try {
     if ($binary.Count -ne 1 -or $binary[0].name -ne 'truck-save-studio'){throw 'Unexpected Cargo binary'}
     $name=$binary[0].name+'.exe'
     $source=Join-Path $env:CARGO_TARGET_DIR "$target\release\$name"
-    $destination=Join-Path $PSScriptRoot $name
-    $temp=Join-Path $PSScriptRoot ('.stage-'+[guid]::NewGuid())
     if(!(Test-Path -LiteralPath $source -PathType Leaf)){throw "Missing $source"}
     if((Get-Item -LiteralPath $source).VersionInfo.FileVersion -ne $metadata.packages[0].version){throw 'Version mismatch'}
     $image=[Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($source))
     if($image -match '(?i)[a-z]:[\\/]Users[\\/]' -or $image.Contains($PSScriptRoot)){throw 'Build contains a local path'}
     if($BuildOnly){Get-FileHash -LiteralPath $source;return}
-    try {
-        [IO.File]::Copy($source,$temp,$false)
-        if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $temp).Hash){throw 'Staging failed'}
-        if([IO.File]::Exists($destination)){
-            if((Get-Item -LiteralPath $destination).VersionInfo.ProductName -ne 'Truck Save Studio'){throw 'Unexpected file at destination'}
-            if ((Get-FileHash -LiteralPath $destination).Hash -eq (Get-FileHash -LiteralPath $temp).Hash) {
-                Get-FileHash -LiteralPath $destination
-                return
-            }
-            [IO.File]::Replace($temp,$destination,($temp+".old"))
-            if ((Get-FileHash -LiteralPath $destination).Hash -ne (Get-FileHash -LiteralPath $source).Hash) { throw 'Installed file mismatch' }
-            try { Remove-Item -LiteralPath ($temp+".old") }
-            catch [System.UnauthorizedAccessException], [System.IO.IOException] {
-                Write-Warning "Build installed. Close the previous instance before removing its locked file: $temp.old"
-            }
-        }else{[IO.File]::Move($temp,$destination)}
-        Get-FileHash -LiteralPath $destination
-    }finally{
-        if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp}
-    }
+    & (Join-Path $PSScriptRoot 'scripts/pack-zip.ps1') -Source $source -Directory $PSScriptRoot
 }finally{$env:CARGO_TARGET_DIR=$oldCargoTarget;$env:CARGO_ENCODED_RUSTFLAGS=$oldFlags;Pop-Location}

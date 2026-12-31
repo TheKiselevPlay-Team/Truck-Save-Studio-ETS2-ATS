@@ -56,7 +56,7 @@ pwsh -File ./scripts/check_environment.ps1
 pwsh -File ./packaging.ps1
 ```
 
-Скрипт проверит код, запустит тесты и соберёт один EXE в корне проекта. [Как выпускаются обновления](docs/releases.ru.md) · [Лицензия MIT](LICENSE)
+Скрипт проверит код, запустит тесты и создаст в корне проекта `truck-save-studio.zip`. Внутри один файл `truck-save-studio.exe`. Перед запуском распакуйте его в папку с правами на запись. [Как выпускаются обновления](docs/releases.ru.md) · [Лицензия MIT](LICENSE)
 
 Встроенный [SII_Decrypt 1.5.3](https://github.com/TheLazyTomcat/SII_Decrypt/tree/d1cd7921d4667de895288c7227c58df43b63bd21) © 2016–2023 František Milt распространяется по [MPL 2.0](https://www.mozilla.org/MPL/2.0/). Сборка получает компонент из репозитория автора и сверяет SHA-256. Для расшифровки интернет не нужен.
 
