@@ -91,95 +91,82 @@ impl Studio {
             Ok(Reply::Loaded(Arc::new(s), Arc::new(w), page))
         })
     }
-    pub(super) fn slot_picker(&mut self, ui: &mut Ui) {
-        let viewer = self.i.page == 10;
-        let map = self.i.page == 4;
+    pub(super) fn slot_fields(&mut self, ui: &mut Ui) -> Option<PathBuf> {
         let t = self.tr();
         let (mut profile, mut slot) = (self.i.p, self.i.slot);
-        card(ui, |ui| {
-            let width = (ui.available_width() / 2. - 16.).clamp(175., 330.);
-            let title = |p: &detector::Profile| {
-                if p.cloud {
-                    format!("{} · Steam Cloud", p.name)
-                } else {
-                    p.name.clone()
-                }
-            };
-            let desc = |s: &detector::Slot| format!("{}   ·   {}", leaf(&s.path), s.date);
-            ui.horizontal_wrapped(|ui| {
-                ComboBox::from_id_salt("profilePicker")
+        let width = (ui.available_width() / 2. - 16.).clamp(175., 330.);
+        let title = |p: &detector::Profile| {
+            if p.cloud {
+                format!("{} · Steam Cloud", p.name)
+            } else {
+                p.name.clone()
+            }
+        };
+        let desc = |s: &detector::Slot| format!("{}   ·   {}", leaf(&s.path), s.date);
+        ui.horizontal_wrapped(|ui| {
+            ComboBox::from_id_salt("profilePicker")
+                .width(width)
+                .truncate()
+                .selected_text(
+                    profile
+                        .and_then(|n| self.scan.profiles.get(n))
+                        .map(title)
+                        .unwrap_or_else(|| t("pickProfile").into()),
+                )
+                .show_ui(ui, |ui| {
+                    for (n, p) in self.scan.profiles.iter().enumerate() {
+                        if p.path.parent().is_some_and(|d| leaf(d).ends_with(".bak")) {
+                            continue;
+                        }
+                        if ui
+                            .selectable_value(&mut profile, Some(n), title(p))
+                            .on_hover_text(p.path.display().to_string())
+                            .changed()
+                        {
+                            slot = None;
+                        }
+                    }
+                });
+            let p = profile.and_then(|n| self.scan.profiles.get(n));
+            let slots = p.map_or(&[][..], |p| p.slots.as_slice());
+            ui.add_enabled_ui(!slots.is_empty(), |ui| {
+                ComboBox::from_id_salt("savePicker")
                     .width(width)
                     .truncate()
                     .selected_text(
-                        profile
-                            .and_then(|n| self.scan.profiles.get(n))
-                            .map(title)
-                            .unwrap_or_else(|| t("pickProfile").into()),
-                    )
-                    .show_ui(ui, |ui| {
-                        for (n, p) in self.scan.profiles.iter().enumerate() {
-                            if p.path.parent().is_some_and(|d| leaf(d).ends_with(".bak")) {
-                                continue;
-                            }
-                            if ui
-                                .selectable_value(&mut profile, Some(n), title(p))
-                                .on_hover_text(p.path.display().to_string())
-                                .changed()
-                            {
-                                slot = None;
-                            }
-                        }
-                    });
-                let p = profile.and_then(|n| self.scan.profiles.get(n));
-                let slots = p.map_or(&[][..], |p| p.slots.as_slice());
-                ui.add_enabled_ui(!slots.is_empty(), |ui| {
-                    ComboBox::from_id_salt("savePicker")
-                        .width(width)
-                        .truncate()
-                        .selected_text(slot.and_then(|n| slots.get(n)).map(desc).unwrap_or_else(
-                            || {
+                        slot.and_then(|n| slots.get(n))
+                            .map(desc)
+                            .unwrap_or_else(|| {
                                 t(if p.is_some() && slots.is_empty() {
                                     "empty"
                                 } else {
                                     "pickSlot"
                                 })
                                 .into()
-                            },
-                        ))
-                        .show_ui(ui, |ui| {
-                            for (n, s) in slots.iter().enumerate() {
-                                ui.selectable_value(&mut slot, Some(n), desc(s))
-                                    .on_hover_text(s.path.display().to_string());
-                            }
-                        });
-                });
+                            }),
+                    )
+                    .show_ui(ui, |ui| {
+                        for (n, s) in slots.iter().enumerate() {
+                            ui.selectable_value(&mut slot, Some(n), desc(s))
+                                .on_hover_text(s.path.display().to_string());
+                        }
+                    });
             });
-            self.select_slot(profile, slot);
-            let path = profile
-                .and_then(|n| self.scan.profiles.get(n))
-                .and_then(|p| slot.and_then(|n| p.slots.get(n)))
-                .map(|s| s.path.clone());
+        });
+        self.select_slot(profile, slot);
+        profile
+            .and_then(|n| self.scan.profiles.get(n))
+            .and_then(|p| slot.and_then(|n| p.slots.get(n)))
+            .map(|s| s.path.clone())
+    }
+    pub(super) fn slot_picker(&mut self, ui: &mut Ui) {
+        let map = self.i.page == 4;
+        let t = self.tr();
+        card(ui, |ui| {
+            let path = self.slot_fields(ui);
             ui.horizontal_wrapped(|ui| {
                 ui.add_enabled_ui(path.is_some(), |ui| {
-                    if viewer
-                        && self.reader.input.is_none()
-                        && primary(ui, t("decryptShow"))
-                        && let Some(dir) = &path
-                    {
-                        self.decrypt_and_reveal(ui.ctx(), dir.join("game.sii"));
-                    }
-                    if viewer
-                        && ui.button(t("decrypt")).clicked()
-                        && let Some(dir) = &path
-                    {
-                        self.preview_file(ui.ctx(), dir.join("game.sii"));
-                    }
-                    let open = if viewer {
-                        ui.button(t("editProfile")).clicked()
-                    } else {
-                        primary(ui, t(if map { "editMap" } else { "editProfile" }))
-                    };
-                    if open {
+                    if primary(ui, t(if map { "editMap" } else { "editProfile" })) {
                         self.load_slot(ui.ctx(), if map { 4 } else { 3 });
                     }
                 });

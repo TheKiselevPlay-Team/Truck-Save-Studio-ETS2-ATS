@@ -78,6 +78,13 @@ fn explorer_path_and_rows() -> Result<()> {
     Ok(())
 }
 impl Reader {
+    fn can_convert(&self) -> bool {
+        self.input.as_deref().is_some_and(text::is_game_file)
+            && self
+                .preview
+                .as_ref()
+                .is_some_and(|p| p.format != Format::Text)
+    }
     pub fn clear_preview(&mut self) {
         *self = Self {
             queue: self.queue.take(),
@@ -256,12 +263,50 @@ impl Studio {
     }
     pub(super) fn viewer(&mut self, ui: &mut Ui) {
         let t = self.tr();
-        self.slot_picker(ui);
         let mut save = None;
         let mut editor = Editor::None;
-        let mut convert = false;
         let mut open_backup = None;
         card(ui, |ui| {
+            let slot = self.slot_fields(ui);
+            ui.horizontal_wrapped(|ui| {
+                // A standalone game.sii can be converted without a selected profile.
+                let ready = self.reader.can_convert();
+                if ready || self.reader.input.is_none() {
+                    ui.add_enabled_ui(ready || slot.is_some(), |ui| {
+                        if primary(ui, t("decryptShow")) {
+                            if ready {
+                                self.reader.after = Editor::Explorer;
+                                self.offer_conversion(ui.ctx());
+                            } else if let Some(dir) = &slot {
+                                self.decrypt_and_reveal(ui.ctx(), dir.join("game.sii"));
+                            }
+                        }
+                    });
+                    if ready && ui.button(t("gameText")).clicked() {
+                        self.reader.after = Editor::None;
+                        self.offer_conversion(ui.ctx());
+                    }
+                }
+                if ui
+                    .add_enabled(slot.is_some(), Button::new(t("decrypt")))
+                    .clicked()
+                    && let Some(dir) = &slot
+                {
+                    self.preview_file(ui.ctx(), dir.join("game.sii"));
+                }
+                if ui
+                    .add_enabled(slot.is_some(), Button::new(t("editProfile")))
+                    .clicked()
+                {
+                    self.load_slot(ui.ctx(), 3);
+                }
+                if self.scan.profiles.is_empty() {
+                    ui.weak(t("empty"));
+                }
+                if ui.button(t("home")).clicked() {
+                    self.i.page = 0;
+                }
+            });
             ui.horizontal_wrapped(|ui| {
                 if ui.button(t("chooseSii")).clicked() {
                     self.choose_sii(ui.ctx())
@@ -296,6 +341,12 @@ impl Studio {
                     self.i.page = 8;
                 }
             });
+            if self.reader.can_convert() {
+                ui.weak(t("replaceNotice"));
+            }
+        });
+        ui.add_space(8.);
+        card(ui, |ui| {
             if let Some(p) = &self.reader.input {
                 label(ui, t("source"), p.display());
             }
@@ -365,18 +416,6 @@ impl Studio {
                             editor = Editor::Other;
                         }
                     });
-                } else if self.reader.input.as_deref().is_some_and(text::is_game_file) {
-                    ui.horizontal_wrapped(|ui| {
-                        if primary(ui, t("decryptShow")) {
-                            self.reader.after = Editor::Explorer;
-                            convert = true;
-                        }
-                        if ui.button(t("gameText")).clicked() {
-                            self.reader.after = Editor::None;
-                            convert = true;
-                        }
-                    });
-                    ui.weak(t("replaceNotice"));
                 }
                 if !self.error.is_empty() {
                     ui.colored_label(ui.visuals().error_fg_color, feedback(&t, &self.error))
@@ -398,9 +437,6 @@ impl Studio {
                 ui.weak(t("decoderBuiltIn"));
             }
         });
-        if convert {
-            self.offer_conversion(ui.ctx());
-        }
         if let Some(dir) = open_backup {
             self.open(&dir);
         }

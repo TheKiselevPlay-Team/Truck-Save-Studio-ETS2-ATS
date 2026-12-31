@@ -2,6 +2,16 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.6.1 — 31 декабря 2026
+
+### Что нового
+
+- В разделе «Расшифровка SII» кнопки «Расшифровать и открыть в Проводнике» и «Сохранить game.sii как текст» теперь находятся на верхней панели вместе с остальными действиями. Кнопка Проводника остаётся на месте после расшифровки.
+
+### What's new
+
+- In SII decryption, “Decrypt and open in File Explorer” and “Save game.sii as text” are now on the top toolbar with the other actions. The File Explorer button stays in place after decoding.
+
 ## 0.6.0 — 30 декабря 2026
 
 ### Что нового

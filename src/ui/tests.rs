@@ -56,6 +56,72 @@ fn press_caption(app: &mut Studio, ctx: &Context, caption: &str) -> Result<()> {
 }
 
 #[test]
+fn game_file_actions_stay_in_the_top_toolbar() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    theme::apply(&ctx, true, false);
+    let root = tmp.path().join("game");
+    let slot = root.join("profiles/demo/save/1");
+    std::fs::create_dir_all(&slot)?;
+    let path = slot.join("game.sii");
+    let original = b"ScsC\x00test";
+    std::fs::write(&path, original)?;
+    let mut c = Config::default();
+    c.documents_paths.insert(Game::Ets2, root);
+    let mut app = Studio::new(c, tmp.path().into(), &ctx);
+    settle(&mut app, &ctx)?;
+    app.i.page = 10;
+    app.select_slot(Some(0), Some(0));
+    let decoded = include_str!("../../tests/fixtures/sample_truck_game.sii");
+    for lang in ["ru", "en"] {
+        app.c.language = lang.into();
+        for width in [490., 1150.] {
+            let positions = |app: &mut Studio| {
+                let output = ctx.run(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 1000.))),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        CentralPanel::default().show(ctx, |ui| app.body(ui));
+                    },
+                );
+                let tr = app.tr();
+                ["decryptShow", "gameText", "chooseSii", "source"].map(|key| {
+                    output
+                        .shapes
+                        .iter()
+                        .filter_map(|s| match &s.shape {
+                            Shape::Text(v) if v.galley.text() == tr(key) => {
+                                Some(v.visual_bounding_rect())
+                            }
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                })
+            };
+            app.reader.clear_preview();
+            let before = positions(&mut app);
+            app.reader.mock_decoded(path.clone(), original, decoded);
+            let [reveal, save, choose, source] = positions(&mut app);
+            assert_eq!(before[0], reveal);
+            for button in [&reveal, &save, &choose, &source] {
+                assert_eq!(button.len(), 1);
+            }
+            assert!(reveal[0].bottom() < choose[0].top());
+            assert!(save[0].bottom() < choose[0].top());
+            assert!(choose[0].bottom() < source[0].top());
+            assert!(!reveal[0].intersects(save[0]));
+            assert!(save[0].right() < width && reveal[0].right() < width);
+        }
+    }
+    press(&mut app, &ctx, "gameText")?;
+    assert!(app.pending.is_some() && app.reader.after == external::Editor::None);
+    assert_eq!(std::fs::read(path)?, original);
+    Ok(())
+}
+
+#[test]
 fn decrypt_reveal_confirmation_and_restore() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let ctx = Context::default();
