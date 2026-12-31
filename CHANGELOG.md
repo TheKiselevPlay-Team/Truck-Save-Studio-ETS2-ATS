@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.6.4 — 31 декабря 2026
+
+### Что нового
+- Добавлены названия и страны для 158 пунктов модовых карт ETS2. Если карта передаёт только ID, редактор использует справочник. В разных модах один ID может означать разные места.
+- Для 781 пункта подготовлены русские названия вместо автоматической транслитерации. Исправлены шесть названий со смешанной латиницей и кириллицей.
+- Знак ≈ убран из списка городов. Если в другой сборке карт понадобится примерное написание, предупреждение появится в карточке города. Свои переводы сохраняют приоритет.
+
+### What's new
+- Added names and countries for 158 locations on ETS2 mod maps. When only an ID is available, the editor uses an offline index. Different mods can reuse the same ID.
+- Added Russian names for 781 locations that previously used automatic transliteration. Fixed six names with mixed Cyrillic and Latin letters.
+- Removed the ≈ prefix from the list. If another map needs a phonetic fallback, the city details will flag it. Personal translations still take priority.
+
 ## 0.6.3 — 31 декабря 2026
 
 ### Что нового

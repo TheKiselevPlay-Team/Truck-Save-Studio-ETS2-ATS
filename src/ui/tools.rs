@@ -13,6 +13,19 @@ fn correct_script(name: &str, ru: bool) -> bool {
     }
 }
 
+// Fix known mixed-script labels only. Leave user edits and abbreviations intact.
+fn map_label(name: &str) -> &str {
+    match name {
+        "Чилeгон" => "Чилегон",
+        "Ершoв" => "Ершов",
+        "Kалыбай" => "Калыбай",
+        "O-Барко-де-Вальдеоррас" => "О-Барко-де-Вальдеоррас",
+        "Шалkар" => "Шалкар",
+        "Лагерь Бaрнео" => "Лагерь Барнео",
+        _ => name,
+    }
+}
+
 #[derive(Default)]
 pub(super) struct ModNames {
     pub(super) mods: Vec<String>,
@@ -103,7 +116,7 @@ impl Studio {
                 .filter_map(|(id, bases)| {
                     let city = self.city_name(id);
                     let country = self.city_country(&t, id);
-                    let key = city.trim_start_matches("≈ ").to_lowercase();
+                    let key = city.to_lowercase();
                     (q.is_empty()
                         || id.contains(&q)
                         || key.contains(&q)
@@ -155,10 +168,11 @@ impl Studio {
                 });
             if let Some(bases) = w.cities.get(&self.i.city) {
                 let id = self.i.city.clone();
-                label(ui, t("city"), self.city_name(&id));
+                let (name, approximate) = self.display_city(&id);
+                label(ui, t("city"), name);
                 label(ui, t("country"), self.city_country(&t, &id));
                 self.choose_country(ui, &t, &id);
-                if self.city_name(&id).starts_with('≈') {
+                if approximate {
                     ui.weak(t("geoApprox"));
                 }
                 label(ui, "ID", &id);
@@ -310,10 +324,15 @@ impl Studio {
         }
     }
     pub(super) fn city_name(&self, id: &str) -> String {
+        self.display_city(id).0
+    }
+    // The flag describes the selected label only. A cached approximation
+    // must not mark a later manual translation or an English label.
+    pub(super) fn display_city(&self, id: &str) -> (String, bool) {
         let ru = self.c.language == "ru";
         if !self.c.translations.is_empty() {
             if let Some(name) = self.c.translations.get(&self.key(id)) {
-                return name.clone();
+                return (name.clone(), false);
             }
             let prefix = if ru { "" } else { "en|" };
             if let Some(old) = self
@@ -321,7 +340,7 @@ impl Studio {
                 .translations
                 .get(&format!("{prefix}{}|save|{id}", self.c.last_game.short()))
             {
-                return old.clone();
+                return (old.clone(), false);
             }
         }
         if let Some(city) = self.definition(id) {
@@ -343,32 +362,32 @@ impl Studio {
             .flatten()
             .find(|s| correct_script(s, ru));
             if let Some(name) = name {
-                return name.to_owned();
+                return (map_label(name).to_owned(), false);
             }
             if ru && correct_script(&city.original, true) {
-                return city.original.clone();
+                return (map_label(&city.original).to_owned(), false);
             }
         }
         if let Some((russian, english, _)) = self.fallback_city(id) {
-            return if ru { russian } else { english }.into();
+            return (if ru { russian } else { english }.into(), false);
         }
         let original = self.definition(id).map_or(id, |d| d.original.as_str());
         if !ru && original != id && correct_script(original, false) {
-            return original.to_owned();
+            return (original.to_owned(), false);
         }
         let place = self.geographic_name(id);
         if let Some(city) = place {
             let name = city.label(ru);
             if !name.is_empty() {
-                return name.to_owned();
+                return (name.to_owned(), false);
             }
         }
         if !ru && correct_script(original, true) {
-            return geography::romanize(original);
+            return (geography::romanize(original), false);
         }
         if ru {
             if let Some(name) = self.map_names.approximate.borrow().get(id) {
-                return name.clone();
+                return (name.clone(), true);
             }
             let readable = if original == id {
                 place
@@ -378,15 +397,14 @@ impl Studio {
                 Some(original)
             };
             if let Some(name) = readable.and_then(geography::approximate) {
-                let name = format!("≈ {name}");
                 self.map_names
                     .approximate
                     .borrow_mut()
                     .insert(id.to_owned(), name.clone());
-                return name;
+                return (name, true);
             }
         }
-        original.to_owned()
+        (original.to_owned(), false)
     }
     fn fallback_city(&self, id: &str) -> Option<(&'static str, &'static str, &'static str)> {
         Some(match (self.c.last_game, id) {

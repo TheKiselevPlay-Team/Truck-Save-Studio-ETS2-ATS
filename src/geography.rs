@@ -41,6 +41,8 @@ static REGIONS: LazyLock<HashMap<String, Name>> = LazyLock::new(|| {
 pub fn country(region: &str) -> Option<Name> {
     let region = match region {
         "uk" | "nireland" => "gb",
+        "guiana" => "gy",
+        "netherlands" => "nl",
         "car" => "cf",
         "zaf" => "za",
         "westsahara" => "eh",
@@ -141,17 +143,27 @@ fn find(key: &str, iso: Option<&str>) -> Option<Name> {
 
 // Map-specific abbreviations are separate from the general index. In
 // particular, "moscow" in ATS must not be assigned to Russia.
-static ETS2: LazyLock<HashMap<&'static str, Name>> = LazyLock::new(|| {
+fn city_table(data: &'static str) -> HashMap<&'static str, Name> {
     let mut places = HashMap::new();
-    for row in include_str!("../assets/geography/ets2.tsv").lines() {
+    for row in data.lines() {
         let (ids, data) = row.split_once('\t').expect("ETS2 alias");
         let place = parse(data).expect("ETS2 place");
         for id in ids.split_whitespace() {
-            places.insert(id, place);
+            assert!(
+                places.insert(id, place).is_none(),
+                "duplicate ETS2 location: {id}"
+            );
         }
     }
     places
-});
+}
+
+// ID aliases cover missing definitions. Regional translations require a
+// matching country so that a name alone cannot assign a mod to a region.
+static ETS2: LazyLock<HashMap<&'static str, Name>> =
+    LazyLock::new(|| city_table(include_str!("../assets/geography/ets2.tsv")));
+static REGIONAL: LazyLock<HashMap<&'static str, Name>> =
+    LazyLock::new(|| city_table(include_str!("../assets/geography/ets2-locales.tsv")));
 
 pub fn ets2_name(id: &str, region: &str) -> Option<Name> {
     if id == "adelaide" && country(region).is_some_and(|c| c.iso == "ZA") {
@@ -161,8 +173,15 @@ pub fn ets2_name(id: &str, region: &str) -> Option<Name> {
             ru: "Аделаида",
         });
     }
-    let place = *ETS2.get(id)?;
-    (region.is_empty() || country(region)?.iso == place.iso).then_some(place)
+    if region.is_empty() {
+        return ETS2.get(id).copied();
+    }
+    let iso = country(region)?.iso;
+    REGIONAL
+        .get(id)
+        .or_else(|| ETS2.get(id))
+        .copied()
+        .filter(|p| p.iso == iso)
 }
 
 pub fn lookup(id: &str, original: &str, region: &str) -> Option<Name> {
@@ -291,10 +310,37 @@ mod tests {
     }
 
     #[test]
-    fn homonyms_need_country_context() {
-        for (id, name) in ETS2.iter() {
-            assert!(id.is_ascii() && country(name.iso).is_some(), "{id}");
+    fn curated_places_have_bilingual_labels_and_valid_regions() {
+        for (id, name) in ETS2.iter().chain(REGIONAL.iter()) {
+            assert!(!id.is_empty() && id.is_ascii(), "{id}");
+            assert_eq!(country(name.iso).unwrap().iso, name.iso, "{id}");
+            assert!(name.en.chars().any(|c| c.is_ascii_alphabetic()), "{id}");
+            assert!(
+                name.ru.chars().any(|c| matches!(c, 'А'..='я' | 'ё' | 'Ё')),
+                "{id}"
+            );
+            assert!(
+                !name.ru.contains('≈') && !name.ru.chars().any(|c| c.is_ascii_alphabetic()),
+                "{id}"
+            );
+            assert_eq!(ets2_name(id, name.iso), Some(*name), "{id}");
         }
+        for id in REGIONAL.keys() {
+            assert_eq!(ets2_name(id, ""), None, "{id}");
+        }
+    }
+
+    #[test]
+    fn localized_names_do_not_cross_borders() {
+        assert_eq!(ets2_name("georgetown", "guiana").unwrap().ru, "Джорджтаун");
+        assert_eq!(ets2_name("georgetown", "usa"), None);
+        assert_eq!(ets2_name("tumen", "china"), None);
+        assert_eq!(ets2_name("tumen", "").unwrap().ru, "Тюмень");
+        assert_eq!(ets2_name("tripoli", "lebanon"), None);
+    }
+
+    #[test]
+    fn homonyms_need_country_context() {
         assert_eq!(ets2_name("moscow_pr", "").unwrap().ru, "Москва");
         assert_eq!(ets2_name("moscow", "us"), None);
         assert_eq!(lookup("adelaide", "", ""), None);

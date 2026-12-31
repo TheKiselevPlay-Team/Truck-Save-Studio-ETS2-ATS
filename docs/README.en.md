@@ -20,7 +20,7 @@ A portable save editor for **Euro Truck Simulator 2** and **American Truck Simul
 ## What you can edit
 
 - **Profile** — money, experience, level, skills and ADR permits.
-- **Map** — search for cities, countries and states in English or Russian. The editor reads installed game, DLC and supported local mod names. An offline [GeoNames index](../assets/geography/NOTICE.md) supplies missing names and countries. Select a city to correct its country. Approximate Cyrillic spellings carry an ≈ mark. Unresolved IDs are preserved. Unlock cities and roads independently or import discoveries from a compatible save.
+- **Map** — search for cities, countries and states in English or Russian. The editor reads installed game, DLC and supported local mod names. An offline [GeoNames index](../assets/geography/NOTICE.md) supplies missing names and countries. Select a city to correct its country. ETS2 translations use map IDs and country codes. IDs can differ between mods. City details flag any automatic Cyrillic rendering. Unresolved IDs are preserved. Unlock cities and roads independently or import discoveries from a compatible save.
 - **Vehicles** — inspect owned trucks and trailers and edit supported mileage and wear fields.
 - **SII files** — preview text, export a copy or convert `game.sii` for use in a text editor.
 

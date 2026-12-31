@@ -22,6 +22,42 @@ fn map_resolves_names_and_preserves_local_overrides() -> Result<()> {
         },
     );
     app.c.language = "ru".into();
+    for (id, name, region) in [
+        ("aerotb", "Aéroport Toulouse-Blagnac", "france"),
+        ("uralsk", "Uralsk", "kazakhstan"),
+        ("trial_001", "Demo Town", "fictional"),
+        ("mixed", "Шалkар", "kazakhstan"),
+    ] {
+        app.scan.places.cities.insert(
+            id.into(),
+            truck_save_studio::places::City {
+                source: "demo.scs".into(),
+                original: name.into(),
+                country: region.into(),
+                key: id.into(),
+            },
+        );
+    }
+    assert_eq!(
+        app.display_city("aerotb"),
+        ("Аэропорт Тулуза-Бланьяк".to_string(), false)
+    );
+    assert_eq!(app.display_city("uralsk"), ("Уральск".to_string(), false));
+    assert_eq!(
+        app.display_city("chepeck"),
+        ("Кирово-Чепецк".to_string(), false)
+    );
+    assert_eq!(app.city_country(&app.tr(), "chepeck"), "Россия");
+    assert_eq!(app.city_name("mixed"), "Шалкар");
+    let (approximate, inferred) = app.display_city("trial_001");
+    assert!(inferred && !approximate.contains('≈'));
+    app.c
+        .translations
+        .insert("ETS2|demo.scs|trial_001".into(), "Пробный город".into());
+    assert_eq!(
+        app.display_city("trial_001"),
+        ("Пробный город".to_string(), false)
+    );
     assert_eq!(app.city_name("demo"), "Амагасаки");
     assert_eq!(app.city_country(&app.tr(), "antalya"), "Турция");
     assert_eq!(app.city_name("moscow_pr"), "Москва");
@@ -39,6 +75,9 @@ fn map_resolves_names_and_preserves_local_overrides() -> Result<()> {
         .insert("ETS2|demo.scs|demo".into(), "Мой город".into());
     assert_eq!(app.city_name("demo"), "Мой город");
     app.c.language = "en".into();
+    assert_eq!(app.display_city("uralsk"), ("Uralsk".to_string(), false));
+    assert_eq!(app.city_name("chepeck"), "Kirovo-Chepetsk");
+    assert_eq!(app.city_country(&app.tr(), "chepeck"), "Russia");
     assert_eq!(app.city_name("demo"), "Amagasaki");
     assert_eq!(app.city_country(&app.tr(), "adelaide"), "Australia");
     assert_eq!(app.city_name("antalya"), "Antalya");
