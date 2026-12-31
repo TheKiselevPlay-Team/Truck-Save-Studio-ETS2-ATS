@@ -25,10 +25,17 @@ try {
     }
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
     $sumFile = Join-Path $dir 'SHA256SUMS.txt'
+    Set-Content -LiteralPath $sumFile -Value "$hash  truck-save-studio.exe" -Encoding ascii
+    $zip = Join-Path $dir 'truck-save-studio.zip'
+    $zipHash = (& "$PSScriptRoot/pack-zip.ps1" -Source $exe -Directory $dir).Hash.ToLowerInvariant()
     $notesFile = Join-Path $dir 'release-notes.md'
     $download = "https://github.com/$repo/releases/download/$tag"
     $body = @(
-        "[**Скачать Truck Save Studio $version для Windows x64**]($download/truck-save-studio.exe)"
+        "[**Скачать Truck Save Studio $version для Windows x64 · ZIP**]($download/truck-save-studio.zip)"
+        ''
+        'Распакуйте архив и запустите truck-save-studio.exe. Всё нужное уже внутри. Отдельный EXE в списке файлов используется для встроенного обновления.'
+        ''
+        'Extract the ZIP and run truck-save-studio.exe. The standalone EXE is for in-app updates.'
         ''
         $notes.Trim()
         ''
@@ -40,9 +47,8 @@ try {
         ''
         "[Руководство](https://github.com/$repo/blob/$tag/docs/guide.ru.md) · [Контрольная сумма SHA-256]($download/SHA256SUMS.txt)"
         ''
-        ('~~~text' + [char]10 + $hash + [char]10 + '~~~')
+        ('~~~text' + [char]10 + "$zipHash  truck-save-studio.zip" + [char]10 + "$hash  truck-save-studio.exe" + [char]10 + '~~~')
     ) -join [char]10
-    Set-Content -LiteralPath $sumFile -Value "$hash  truck-save-studio.exe" -Encoding ascii
     Set-Content -LiteralPath $notesFile -Value $body -Encoding utf8NoBOM
     Write-Host "$tag  SHA-256 $hash"
     if (!$Publish) { Write-Output $body; return }
@@ -61,11 +67,11 @@ try {
     }
     $tags = gh api --paginate "repos/$repo/tags?per_page=100" --jq '.[].name'
     if ($LASTEXITCODE -or $tags -contains $tag) { throw "Cannot safely create tag $tag" }
-    gh release create $tag $exe $sumFile --repo $repo --target $commit --title "Truck Save Studio $version" --notes-file $notesFile --latest
+    gh release create $tag $zip $exe $sumFile --repo $repo --target $commit --title "Truck Save Studio $version" --notes-file $notesFile --latest
     if ($LASTEXITCODE) { throw "Failed to publish $tag" }
     $published = gh api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
     if ($LASTEXITCODE -or $published.draft) { throw 'Release is not public' }
-    foreach ($asset in @($exe,$sumFile)) {
+    foreach ($asset in @($zip,$exe,$sumFile)) {
         $name = Split-Path -Leaf $asset
         $remote = @($published.assets | Where-Object name -eq $name)
         $localDigest = 'sha256:' + (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()

@@ -6,21 +6,21 @@
 
 A portable save editor for **Euro Truck Simulator 2** and **American Truck Simulator** on Windows x64. The interface is available in English and Russian.
 
-### [↓ Download for Windows x64](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest/download/truck-save-studio.exe)
+### [↓ Download the complete Windows x64 ZIP](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest/download/truck-save-studio.zip)
 
-[SHA-256 checksum](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest/download/SHA256SUMS.txt) · [Report an issue](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/issues/new)
+[EXE checksum](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest/download/SHA256SUMS.txt) · [Report an issue](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/issues/new)
 
 ## Get started
 
 1. Make a manual save, exit the game and let Steam finish syncing.
-2. Place `truck-save-studio.exe` in a writable folder and run it. Select **EN** in the toolbar.
+2. Extract the entire ZIP into a writable folder and run the included `truck-save-studio.exe`. Select **EN** in the toolbar.
 3. Pick a game, profile and save slot or drag an SII file into the window. **SII_Decrypt is built in.** It works offline without any path configuration.
 4. Review the file path and the proposed changes before applying them. The editor creates a backup before writing.
 
 ## What you can edit
 
 - **Profile** — money, experience, level, skills and ADR permits.
-- **Map** — search for cities, countries and states in English or Russian. The editor reads installed game, DLC and supported local mod names. Untranslated cities keep their original name or ID. Unlock cities and roads independently or import discoveries from a compatible save.
+- **Map** — search for cities, countries and states in English or Russian. The editor reads installed game, DLC and supported local mod names. An offline [GeoNames index](../assets/geography/NOTICE.md) supplies missing names and countries. Select a city to correct its country. Approximate Cyrillic spellings carry an ≈ mark. Unresolved IDs are preserved. Unlock cities and roads independently or import discoveries from a compatible save.
 - **Vehicles** — inspect owned trucks and trailers and edit supported mileage and wear fields.
 - **SII files** — preview text, export a copy or convert `game.sii` for use in a text editor.
 

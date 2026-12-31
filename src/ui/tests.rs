@@ -2,6 +2,49 @@ use super::*;
 #[path = "../../tests/support/roads.rs"]
 mod roads;
 
+#[test]
+fn map_resolves_names_and_preserves_local_overrides() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let mut c = Config::default();
+    c.documents_paths
+        .insert(Game::Ets2, tmp.path().join("demo"));
+    c.installs.insert(Game::Ets2, tmp.path().join("install"));
+    let mut app = Studio::new(c, tmp.path().into(), &ctx);
+    settle(&mut app, &ctx)?;
+    app.scan.places.cities.insert(
+        "demo".into(),
+        truck_save_studio::places::City {
+            source: "demo.scs".into(),
+            original: "Amagasaki".into(),
+            country: "japan".into(),
+            key: "demo".into(),
+        },
+    );
+    app.c.language = "ru".into();
+    assert_eq!(app.city_name("demo"), "Амагасаки");
+    assert_eq!(app.city_country(&app.tr(), "antalya"), "Турция");
+    assert_eq!(app.city_name("moscow_pr"), "Москва");
+    assert_eq!(app.city_country(&app.tr(), "baku_rtc"), "Азербайджан");
+    assert_eq!(
+        app.city_country(&app.tr(), "adelaide"),
+        app.tr()("notfound")
+    );
+    app.c
+        .translations
+        .insert(app.country_key("adelaide"), "AU".into());
+    assert_eq!(app.city_country(&app.tr(), "adelaide"), "Австралия");
+    app.c
+        .translations
+        .insert("ETS2|demo.scs|demo".into(), "Мой город".into());
+    assert_eq!(app.city_name("demo"), "Мой город");
+    app.c.language = "en".into();
+    assert_eq!(app.city_name("demo"), "Amagasaki");
+    assert_eq!(app.city_country(&app.tr(), "adelaide"), "Australia");
+    assert_eq!(app.city_name("antalya"), "Antalya");
+    Ok(())
+}
+
 fn settle(app: &mut Studio, ctx: &Context) -> Result<()> {
     for _tick in 0..1000 {
         app.poll(ctx);

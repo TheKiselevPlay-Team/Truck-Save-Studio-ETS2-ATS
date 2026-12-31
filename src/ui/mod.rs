@@ -196,6 +196,7 @@ impl Studio {
         let c = self.c.clone();
         let store = self.store();
         self.start(ctx, "load", move || {
+            truck_save_studio::geography::warm_up();
             let mut scan = detector::scan(&c);
             let (list, errors) = store
                 .list_backups()
@@ -273,6 +274,8 @@ impl Studio {
             Ok(Reply::Deleted) => self.refresh(ctx),
             Ok(Reply::Mods(c)) => {
                 self.catalog = c;
+                self.map_names.geo.get_mut().clear();
+                self.map_names.approximate.get_mut().clear();
                 self.notice = "done".into()
             }
             Ok(Reply::Comparison(rows)) => self.i.compare = rows,
@@ -661,6 +664,10 @@ impl Studio {
                 ui.horizontal_wrapped(|ui| {
                     ui.hyperlink_to(t("decoderSource"), "https://github.com/TheLazyTomcat/SII_Decrypt/tree/d1cd7921d4667de895288c7227c58df43b63bd21");
                     ui.hyperlink_to("Mozilla Public License 2.0", "https://www.mozilla.org/MPL/2.0/");
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.hyperlink_to(t("geoCredit"), "https://www.geonames.org/export/");
+                    ui.hyperlink_to("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");
                 });
             }),
         }

@@ -9,6 +9,11 @@ fn active_city_and_region_names_follow_language_and_profile() -> anyhow::Result<
     let mut zip = zip::ZipWriter::new(fs::File::create(dir.path().join("mod/Test.scs"))?);
     for (path, data) in [
         (
+            "base/def/city/region/sub/demo2.sui",
+            "city_data: city.demo2{\n city_name: South\n country: country.data.texas\n}",
+        ),
+        ("def/city/../demo3.sui", "city_data: city.demo3 {\n}"),
+        (
             "def/city/demo.sui",
             "city_data : city.Demo\n{\n city_name: \"Sample\"\n city_name_localized: \"@@town@@\"\n country: Texas\n}",
         ),
@@ -31,6 +36,8 @@ fn active_city_and_region_names_follow_language_and_profile() -> anyhow::Result<
     zip.finish()?;
     let places = Places::active(dir.path(), &[r#""test|Example""#.into()]);
     let city = &places.cities["demo"];
+    assert_eq!(places.cities["demo2"].country, "texas");
+    assert!(!places.cities.contains_key("demo3"));
     assert_eq!(places.label(&city.key, true), Some("Новый город"));
     assert_eq!(places.label(&city.key, false), Some("New Town"));
     assert_eq!(places.region(&city.country, true), Some(("Техас", true)));

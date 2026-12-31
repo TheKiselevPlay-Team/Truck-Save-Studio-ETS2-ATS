@@ -10,16 +10,16 @@
 
 Редактор сохранений **Euro Truck Simulator 2** и **American Truck Simulator** для Windows x64. Откройте профиль, настройте навыки и баланс, перенесите исследованные дороги или откройте их с нуля. Перед записью вы увидите, какие значения изменятся. Редактор создаст резервную копию выбранного сохранения.
 
-### [↓ Скачать для Windows x64](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest/download/truck-save-studio.exe)
+### [↓ Скачать полный архив для Windows x64](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest/download/truck-save-studio.zip)
 
-[Все версии и примечания к выпускам](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases) · [SHA-256](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest/download/SHA256SUMS.txt) · [Сообщить об ошибке](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/issues/new)
+[Все версии и примечания к выпускам](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases) · [SHA-256 для EXE](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest/download/SHA256SUMS.txt) · [Сообщить об ошибке](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/issues/new)
 
 > [!IMPORTANT]
 > Создайте ручное сохранение, закройте игру и дождитесь синхронизации Steam. Перед подтверждением записи проверьте название профиля и путь к файлу.
 
 ## Первый запуск
 
-1. Поместите `truck-save-studio.exe` в отдельную папку, в которую можно записывать файлы. Установка не требуется.
+1. Распакуйте весь `truck-save-studio.zip` в папку с правами на запись и запустите `truck-save-studio.exe`. Языки, справочник и декодер уже встроены.
 2. Выберите **ETS2** или **ATS**, профиль и нужное сохранение. Если папки не нашлись, укажите их в настройках.
 3. **SII_Decrypt встроен в программу.** Указывать путь к нему больше не нужно. Для просмотра отдельного файла перетащите его в окно или откройте раздел **«Расшифровка SII»**.
 4. Внесите изменения, нажмите **«Сохранить изменения»** в нужном разделе и проверьте предпросмотр. После подтверждения загрузите тот же слот в игре.
@@ -28,7 +28,7 @@
 
 Начиная с 0.5.0 редактор проверяет наличие новой версии при запуске. Откройте **«Обновления»** или нажмите на номер новой версии в верхней панели. Прочитайте «Что нового», нажмите **«Скачать обновление»**, затем **«Установить и перезапустить»**. Редактор сверит SHA-256 и сохранит настройки и резервные копии. Автоматическую проверку можно отключить в настройках.
 
-Для перехода с 0.4.0 и более ранних версий один раз скачайте EXE по ссылке выше, закройте редактор и замените только `truck-save-studio.exe`. Оставьте папки `data` и `backups` на месте.
+Для перехода с 0.4.0 и более ранних версий один раз скачайте и распакуйте ZIP по ссылке выше, закройте редактор и замените только `truck-save-studio.exe`. Оставьте папки `data` и `backups` на месте.
 
 ## Возможности
 
@@ -56,7 +56,7 @@ pwsh -File ./scripts/check_environment.ps1
 pwsh -File ./packaging.ps1
 ```
 
-Скрипт проверит код, запустит тесты и создаст в корне проекта `truck-save-studio.zip`. Внутри один файл `truck-save-studio.exe`. Перед запуском распакуйте его в папку с правами на запись. [Как выпускаются обновления](docs/releases.ru.md) · [Лицензия MIT](LICENSE)
+Скрипт проверит код, запустит тесты и создаст в корне проекта `truck-save-studio.exe`. Архив для GitHub формируется при выпуске. [Данные GeoNames](assets/geography/NOTICE.md) · [Как выпускаются обновления](docs/releases.ru.md) · [Лицензия MIT](LICENSE)
 
 Встроенный [SII_Decrypt 1.5.3](https://github.com/TheLazyTomcat/SII_Decrypt/tree/d1cd7921d4667de895288c7227c58df43b63bd21) © 2016–2023 František Milt распространяется по [MPL 2.0](https://www.mozilla.org/MPL/2.0/). Сборка получает компонент из репозитория автора и сверяет SHA-256. Для расшифровки интернет не нужен.
 

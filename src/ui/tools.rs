@@ -1,12 +1,24 @@
 use super::pages::combo;
 use super::*;
 use egui_extras::{Column, TableBuilder};
+use truck_save_studio::geography::{self, Name};
 use truck_save_studio::places::Places;
+
+fn correct_script(name: &str, ru: bool) -> bool {
+    let cyrillic = name.chars().any(|c| matches!(c, 'А'..='я' | 'ё' | 'Ё'));
+    if ru {
+        cyrillic
+    } else {
+        !cyrillic && name.chars().any(|c| c.is_ascii_alphabetic())
+    }
+}
 
 #[derive(Default)]
 pub(super) struct ModNames {
     pub(super) mods: Vec<String>,
     names: Places,
+    pub(super) geo: std::cell::RefCell<HashMap<String, Option<Name>>>,
+    pub(super) approximate: std::cell::RefCell<HashMap<String, String>>,
     pending: Option<mpsc::Receiver<Places>>,
 }
 
@@ -35,6 +47,8 @@ impl Studio {
             match rx.try_recv() {
                 Ok(names) => {
                     self.map_names.names = names;
+                    self.map_names.geo.get_mut().clear();
+                    self.map_names.approximate.get_mut().clear();
                     self.map_names.pending = None;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.map_names.pending = None,
@@ -89,11 +103,14 @@ impl Studio {
                 .filter_map(|(id, bases)| {
                     let city = self.city_name(id);
                     let country = self.city_country(&t, id);
-                    let key = city.to_lowercase();
+                    let key = city.trim_start_matches("≈ ").to_lowercase();
                     (q.is_empty()
                         || id.contains(&q)
                         || key.contains(&q)
                         || country.to_lowercase().contains(&q)
+                        || self.geographic_name(id).is_some_and(|n| {
+                            n.ru.to_lowercase().contains(&q) || n.en.to_lowercase().contains(&q)
+                        })
                         || self.definition(id).is_some_and(|d| {
                             d.original.to_lowercase().contains(&q) || d.country.contains(&q)
                         }))
@@ -140,6 +157,10 @@ impl Studio {
                 let id = self.i.city.clone();
                 label(ui, t("city"), self.city_name(&id));
                 label(ui, t("country"), self.city_country(&t, &id));
+                self.choose_country(ui, &t, &id);
+                if self.city_name(&id).starts_with('≈') {
+                    ui.weak(t("geoApprox"));
+                }
                 label(ui, "ID", &id);
                 if let Some(city) = self.definition(&id) {
                     label(ui, t("origin"), &city.original);
@@ -223,6 +244,71 @@ impl Studio {
             format!("{game}|{source}|{id}")
         }
     }
+    pub(super) fn country_key(&self, id: &str) -> String {
+        let source = self.definition(id).map_or("save", |c| c.source.as_str());
+        format!("country|{}|{source}|{id}", self.c.last_game.short())
+    }
+    fn chosen_country(&self, id: &str) -> Option<Name> {
+        if self.c.translations.is_empty() {
+            return None;
+        }
+        geography::country(self.c.translations.get(&self.country_key(id))?)
+    }
+    fn region_id<'a>(&'a self, id: &str) -> Option<&'a str> {
+        self.definition(id)
+            .map(|d| d.country.as_str())
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.fallback_city(id).map(|v| v.2))
+    }
+    fn geographic_name(&self, id: &str) -> Option<Name> {
+        if let Some(value) = self.map_names.geo.borrow().get(id) {
+            return *value;
+        }
+        let region = self
+            .chosen_country(id)
+            .map(|c| c.iso)
+            .or_else(|| self.region_id(id))
+            .unwrap_or("");
+        let original = self.definition(id).map_or("", |d| d.original.as_str());
+        let result = match self.c.last_game {
+            Game::Ets2 => geography::ets2_name(id, region),
+            Game::Ats => None,
+        }
+        .or_else(|| geography::lookup(id, original, region));
+        self.map_names
+            .geo
+            .borrow_mut()
+            .insert(id.to_owned(), result);
+        result
+    }
+    fn choose_country(&mut self, ui: &mut Ui, t: &Tr, id: &str) {
+        let ru = self.c.language == "ru";
+        let old = self.chosen_country(id);
+        let mut choice = old;
+        if old.is_none() && self.region_id(id).is_none() && self.geographic_name(id).is_some() {
+            ui.weak(t("geoGuess"));
+        }
+        ComboBox::from_id_salt("city_country_override")
+            .selected_text(old.map_or(t("geoAuto"), |c| c.label(ru)))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, None, t("geoAuto"));
+                let mut countries = geography::COUNTRIES.clone();
+                countries.sort_by_key(|c| c.label(ru));
+                for c in countries {
+                    ui.selectable_value(&mut choice, Some(c), c.label(ru));
+                }
+            });
+        if old != choice {
+            let key = self.country_key(id);
+            if let Some(c) = choice {
+                self.c.translations.insert(key, c.iso.into());
+            } else {
+                self.c.translations.remove(&key);
+            }
+            self.map_names.geo.get_mut().remove(id);
+            self.map_names.approximate.get_mut().remove(id);
+        }
+    }
     pub(super) fn city_name(&self, id: &str) -> String {
         let ru = self.c.language == "ru";
         if !self.c.translations.is_empty() {
@@ -239,38 +325,68 @@ impl Studio {
             }
         }
         if let Some(city) = self.definition(id) {
-            let name = self
-                .map_names
-                .names
-                .label(&city.key, ru)
-                .or_else(|| self.map_names.names.label(id, ru))
-                .or_else(|| {
-                    self.catalog
-                        .locales
-                        .get(&city.source)
-                        .and_then(|p| p.label(&city.key, ru))
-                })
-                .or_else(|| self.scan.places.label(&city.key, ru))
-                .or_else(|| {
-                    self.scan
-                        .places
-                        .cities
-                        .get(id)
-                        .and_then(|c| self.scan.places.label(&c.key, ru))
-                });
+            let name = [
+                self.map_names.names.label(&city.key, ru),
+                self.map_names.names.label(id, ru),
+                self.catalog
+                    .locales
+                    .get(&city.source)
+                    .and_then(|p| p.label(&city.key, ru)),
+                self.scan.places.label(&city.key, ru),
+                self.scan
+                    .places
+                    .cities
+                    .get(id)
+                    .and_then(|c| self.scan.places.label(&c.key, ru)),
+            ]
+            .into_iter()
+            .flatten()
+            .find(|s| correct_script(s, ru));
             if let Some(name) = name {
                 return name.to_owned();
             }
-            if !ru {
+            if ru && correct_script(&city.original, true) {
                 return city.original.clone();
             }
         }
         if let Some((russian, english, _)) = self.fallback_city(id) {
             return if ru { russian } else { english }.into();
         }
-        self.definition(id)
-            .map(|d| d.original.clone())
-            .unwrap_or_else(|| id.to_owned())
+        let original = self.definition(id).map_or(id, |d| d.original.as_str());
+        if !ru && original != id && correct_script(original, false) {
+            return original.to_owned();
+        }
+        let place = self.geographic_name(id);
+        if let Some(city) = place {
+            let name = city.label(ru);
+            if !name.is_empty() {
+                return name.to_owned();
+            }
+        }
+        if !ru && correct_script(original, true) {
+            return geography::romanize(original);
+        }
+        if ru {
+            if let Some(name) = self.map_names.approximate.borrow().get(id) {
+                return name.clone();
+            }
+            let readable = if original == id {
+                place
+                    .map(|p| p.en)
+                    .or_else(|| self.definition(id).map(|d| d.original.as_str()))
+            } else {
+                Some(original)
+            };
+            if let Some(name) = readable.and_then(geography::approximate) {
+                let name = format!("≈ {name}");
+                self.map_names
+                    .approximate
+                    .borrow_mut()
+                    .insert(id.to_owned(), name.clone());
+                return name;
+            }
+        }
+        original.to_owned()
     }
     fn fallback_city(&self, id: &str) -> Option<(&'static str, &'static str, &'static str)> {
         Some(match (self.c.last_game, id) {
@@ -290,16 +406,24 @@ impl Studio {
             _ => return None,
         })
     }
-    fn city_country(&self, t: &Tr, id: &str) -> String {
+    pub(super) fn city_country(&self, t: &Tr, id: &str) -> String {
         let city = self.definition(id);
-        let region = city
-            .map(|d| d.country.as_str())
-            .filter(|s| !s.is_empty())
-            .or_else(|| self.fallback_city(id).map(|v| v.2))
-            .unwrap_or("?");
         let ru = self.c.language == "ru";
+        if let Some(chosen) = self.chosen_country(id) {
+            return chosen.label(ru).to_owned();
+        }
+        let Some(region) = self.region_id(id) else {
+            return self
+                .geographic_name(id)
+                .and_then(|n| geography::country(n.iso))
+                .map_or(t("notfound"), |c| c.label(ru))
+                .to_owned();
+        };
         if self.scan.places.region(region, ru).is_some() || locale::country(t, region) != region {
             return self.country_name(t, region);
+        }
+        if let Some(c) = geography::country(region) {
+            return c.label(ru).to_owned();
         }
         if let Some((name, _)) = city
             .and_then(|c| self.catalog.locales.get(&c.source))
@@ -322,6 +446,9 @@ impl Studio {
         let translated = locale::country(t, region);
         if translated != region {
             return translated.to_owned();
+        }
+        if let Some(c) = geography::country(region) {
+            return c.label(ru).to_owned();
         }
         if let Some((name, state)) = self
             .scan

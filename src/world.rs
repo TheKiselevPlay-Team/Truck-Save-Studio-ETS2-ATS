@@ -207,13 +207,13 @@ impl Catalog {
     }
     fn archive(&mut self, p: &Path, name: &str) -> Result<()> {
         let mut f = File::open(p)?;
-        ensure!(f.metadata()?.len() <= 2 << 30, "2 GiB");
+        ensure!(f.metadata()?.len() <= 4 << 30, "4 GiB");
         let mut magic = [0; 4];
         f.read_exact(&mut magic)?;
         ensure!(&magic[..2] == b"PK", "HashFS / ?");
         let mut zip = zip::ZipArchive::new(f)?;
         let mut places = Places::default();
-        ensure!(zip.len() <= 40000, "40000");
+        ensure!(zip.len() <= 100_000, "100000");
         for i in 0..zip.len() {
             let e = zip.by_index_raw(i)?;
             ensure!(

@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.6.3 — 31 декабря 2026
+
+### Что нового
+- На карте редактор ищет русские названия и недостающие страны в офлайн-справочнике GeoNames. Знак ≈ отмечает примерное написание кириллицей.
+- Карта читает вложенные папки городов, крупные ZIP до 4 ГиБ и переводы модов с нумерованными ключами. Страну можно выбрать вручную. Выбор сохраняется при смене языка и не меняет сохранение игры.
+- На GitHub доступен полный ZIP для Windows x64. Распакуйте его и запустите EXE. Отдельно скачивать программу, языки или справочник не нужно.
+
+### What's new
+- The map now looks up Russian names and missing countries in an offline GeoNames index. The ≈ symbol marks approximate Cyrillic spellings.
+- The map reads nested city folders, ZIP archives up to 4 GiB and indexed mod translations. You can select a country manually. The choice follows language changes and leaves the game save untouched.
+- GitHub now offers a complete Windows x64 ZIP. Extract it and run the included EXE. No separate program, language or map data download is needed.
+
 ## 0.6.2 — 31 декабря 2026
 
 ### Что нового

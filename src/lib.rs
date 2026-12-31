@@ -1,6 +1,7 @@
 pub mod backup;
 pub mod config;
 pub mod detector;
+pub mod geography;
 pub mod operation;
 pub mod places;
 mod roads;

@@ -3,3 +3,4 @@
 *.sii -text whitespace=cr-at-eol
 *.png binary
 *.ico binary
+*.gz binary

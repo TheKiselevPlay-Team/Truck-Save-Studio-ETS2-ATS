@@ -37,7 +37,10 @@ fn value(s: &str) -> &str {
     if let Some(quoted) = s.strip_prefix('"') {
         quoted.split('"').next().unwrap_or_default()
     } else {
-        s.split_whitespace().next().unwrap_or_default()
+        s.split_whitespace()
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches('{')
     }
 }
 
@@ -103,12 +106,15 @@ impl Places {
                     }
                 }
             } else if let Ok(file) = File::open(path)
-                && file.metadata().is_ok_and(|m| m.len() <= 2 << 30)
+                && file.metadata().is_ok_and(|m| m.len() <= 4 << 30)
                 && is_zip(&file)
                 && let Ok(mut zip) = zip::ZipArchive::new(file)
-                && zip.len() <= 40000
+                && zip.len() <= 100_000
             {
                 for i in 0..zip.len() {
+                    if budget == 0 {
+                        break;
+                    }
                     let Some(path) = zip.name_for_index(i) else {
                         continue;
                     };
@@ -220,6 +226,7 @@ impl Places {
                         original: if name.is_empty() { id } else { name }.into(),
                         key: localized_key(get("city_name_localized"), id).into(),
                         country: get("country")
+                            .trim_start_matches("country.data.")
                             .trim_start_matches("country.")
                             .to_ascii_lowercase(),
                     },
@@ -241,26 +248,45 @@ impl Places {
 
     pub(crate) fn translations(&mut self, russian: bool, text: &str) {
         let dict = if russian { &mut self.ru } else { &mut self.en };
-        let mut pending = None;
+        let mut keys = HashMap::new();
+        let mut next = [0usize; 2];
         for line in text.lines() {
             let Some((field, raw)) = line.trim_start_matches('\u{feff}').split_once(':') else {
                 continue;
             };
-            match field.trim() {
-                "key[]" => pending = Some(value(raw)),
-                "val[]" => {
-                    let name = value(raw);
-                    if let Some(key) = pending.take()
-                        && !key.is_empty()
-                        && key.len() <= 128
-                        && !name.is_empty()
-                        && name.len() <= 256
-                        && !name.contains("@@")
-                    {
-                        dict.insert(key.to_owned(), name.to_owned());
-                    }
+            let Some((field, index)) = field
+                .trim()
+                .strip_suffix(']')
+                .and_then(|s| s.split_once('['))
+            else {
+                continue;
+            };
+            let counter = match field {
+                "key" => &mut next[0],
+                "val" => &mut next[1],
+                _ => continue,
+            };
+            let index = if index.is_empty() {
+                *counter
+            } else if let Ok(i) = index.parse::<usize>() {
+                i
+            } else {
+                continue;
+            };
+            *counter = index.saturating_add(1);
+            if field == "key" {
+                keys.insert(index, value(raw));
+            } else {
+                let name = value(raw);
+                if let Some(key) = keys.remove(&index)
+                    && !key.is_empty()
+                    && key.len() <= 128
+                    && !name.is_empty()
+                    && name.len() <= 256
+                    && !name.contains("@@")
+                {
+                    dict.insert(key.to_owned(), name.to_owned());
                 }
-                _ => {}
             }
         }
     }
@@ -285,17 +311,37 @@ fn is_place_file(path: &str) -> bool {
     {
         return false;
     }
-    let Some((dir, file)) = path.rsplit_once('/') else {
-        return false;
-    };
-    !file.starts_with('.')
-        && matches!(
-            dir,
-            "def/city" | "def/country" | "locale/ru_ru" | "locale/en_us" | "locale/en_gb"
-        )
+    // Several map packs group cities by country, e.g. def/city/egypt/...
+    let mut parts = path.split('/');
+    matches!(
+        (parts.next(), parts.next()),
+        (Some("def"), Some("city" | "country"))
+            | (Some("locale"), Some("ru_ru" | "en_us" | "en_gb"))
+    ) && parts
+        .enumerate()
+        .all(|(i, part)| i < 6 && !part.is_empty() && !part.starts_with('.'))
 }
 
 fn is_zip(file: &File) -> bool {
     let mut magic = [0; 4];
     matches!(file.seek_read(&mut magic, 0), Ok(4)) && magic == *b"PK\x03\x04"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn indexed_and_grouped_locales_and_country_reference() {
+        let mut p = Places::default();
+        p.definitions(
+            "demo",
+            "city_data: city.demo{\ncountry: country.data.japan\n}",
+        );
+        assert_eq!(p.cities["demo"].country, "japan");
+        p.translations(true, "key[1]: b\nkey[0]: a\nval[0]: Альфа\nval[1]: Бета");
+        p.translations(false, "key[]: a\nkey[]: b\nval[]: Alpha\nval[]: Beta");
+        assert_eq!(p.label("a", true), Some("Альфа"));
+        assert_eq!(p.label("b", false), Some("Beta"));
+    }
 }
