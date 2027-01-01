@@ -1,4 +1,5 @@
 use super::*;
+use parts::purchase;
 use std::collections::BTreeSet;
 use truck_save_studio::operation::{Vehicle, tuning as parts};
 
@@ -6,6 +7,10 @@ type Location = (Option<usize>, Option<usize>);
 
 #[derive(Default)]
 pub(super) struct Picker {
+    pub(super) tuning_only: bool,
+    spaces: Option<Vec<purchase::Space>>,
+    garage: String,
+    garage_query: String,
     location: Location,
     donor: Option<Arc<Save>>,
     from: String,
@@ -38,6 +43,12 @@ impl Picker {
         self.from.clear();
         self.source_query.clear();
         self.reset_target();
+        self.reset_garage();
+    }
+    fn reset_garage(&mut self) {
+        self.spaces = None;
+        self.garage.clear();
+        self.garage_query.clear();
     }
     pub(super) fn reset_target(&mut self) {
         self.target_query.clear();
@@ -109,8 +120,19 @@ fn vehicle_list(
 impl Studio {
     pub(super) fn fleet_page(&mut self, ui: &mut Ui) {
         let t = self.tr();
-        ui.strong(t("tuning"));
-        ui.weak(t("tHelp"));
+        ui.horizontal_wrapped(|ui| {
+            let before = self.i.tuning.tuning_only;
+            ui.selectable_value(&mut self.i.tuning.tuning_only, false, t("pMode"));
+            ui.selectable_value(&mut self.i.tuning.tuning_only, true, t("tuning"));
+            if before != self.i.tuning.tuning_only {
+                self.i.tuning.clear_sections();
+            }
+        });
+        ui.weak(t(if self.i.tuning.tuning_only {
+            "tHelp"
+        } else {
+            "pHelp"
+        }));
         if ui.available_width() >= 780. {
             ui.columns(2, |cols| {
                 self.source_card(&mut cols[0]);
@@ -124,7 +146,11 @@ impl Studio {
         ui.add_space(8.);
         if let Some(source) = self.i.tuning.donor.clone() {
             if let Some(target) = self.save.clone() {
-                self.tuning_panel(ui, target, source);
+                if self.i.tuning.tuning_only {
+                    self.tuning_panel(ui, target, source);
+                } else {
+                    self.purchase_panel(ui, target, source);
+                }
             }
         } else if self.save.is_some() {
             self.fleet(ui);
@@ -139,10 +165,9 @@ impl Studio {
                 let prev = self.i.tuning.location;
                 let loc = self.choose_slot(ui, prev.0, prev.1);
                 if loc != prev {
-                    self.i.tuning = Picker {
-                        location: loc,
-                        ..Default::default()
-                    };
+                    self.i.tuning.location = loc;
+                    self.i.tuning.donor = None;
+                    self.i.tuning.reset_vehicles();
                 }
                 let Some(p) = loc.0.and_then(|i| self.scan.profiles.get(i)) else {
                     return;
@@ -168,11 +193,18 @@ impl Studio {
                     return;
                 };
                 if ui.button(t("tClose")).clicked() {
-                    self.i.tuning = Picker::default();
+                    self.i.tuning = Picker {
+                        tuning_only: self.i.tuning.tuning_only,
+                        ..Default::default()
+                    };
                     return;
                 }
                 if !source.supported() {
-                    ui.weak(t("tMismatch"));
+                    ui.weak(t(if self.i.tuning.tuning_only {
+                        "tMismatch"
+                    } else {
+                        "pFormat"
+                    }));
                     return;
                 }
                 let vehicles = source
@@ -196,6 +228,7 @@ impl Studio {
         if loc != (self.i.p, self.i.slot) {
             let mut picker = std::mem::take(&mut self.i.tuning);
             picker.reset_target();
+            picker.reset_garage();
             self.select_slot(loc.0, loc.1);
             self.i.selected.clear();
             self.i.tuning = picker;
@@ -228,7 +261,15 @@ impl Studio {
                     return;
                 };
                 if target.version != source.version {
-                    ui.weak(t("tMismatch"));
+                    ui.weak(t(if self.i.tuning.tuning_only {
+                        "tMismatch"
+                    } else {
+                        "pFormat"
+                    }));
+                    return;
+                }
+                if !self.i.tuning.tuning_only {
+                    self.garage_picker(ui, &target);
                     return;
                 }
                 let picker = &mut self.i.tuning;
@@ -268,6 +309,97 @@ impl Studio {
         });
     }
 
+    pub(super) fn garage_name(&self, id: &str) -> String {
+        let Some(city) = id.strip_prefix("garage.") else {
+            return id.to_owned();
+        };
+        format!("{} · {}", self.city_name(city), city)
+    }
+
+    fn garage_picker(&mut self, ui: &mut Ui, target: &Save) {
+        let t = self.tr();
+        let trailer = self.i.page == 2;
+        let mut garage = self.i.tuning.garage.clone();
+        let spaces = self
+            .i
+            .tuning
+            .spaces
+            .take()
+            .unwrap_or_else(|| purchase::garages(target, trailer));
+        if spaces.is_empty() {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                t(if trailer { "pNoGarage" } else { "pNoSpace" }),
+            );
+        } else {
+            ui.strong(format!("{} · {}", t("pGarage"), spaces.len()));
+            let mut query = std::mem::take(&mut self.i.tuning.garage_query);
+            let title = |s: &purchase::Space| {
+                let city = self.garage_name(&s.garage);
+                if trailer {
+                    city
+                } else {
+                    format!("{city} · {} {}", t("pSlot"), s.index + 1)
+                }
+            };
+            ComboBox::from_id_salt("garage")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(
+                    spaces
+                        .iter()
+                        .find(|x| x.garage == garage)
+                        .map(title)
+                        .unwrap_or_else(|| t("pChoose").into()),
+                )
+                .show_ui(ui, |ui| {
+                    ui.add(TextEdit::singleline(&mut query).hint_text(t("pCity")));
+                    let q = query.trim().to_lowercase();
+                    for s in &spaces {
+                        let label = title(s);
+                        if q.is_empty() || label.to_lowercase().contains(&q) {
+                            ui.selectable_value(&mut garage, s.garage.clone(), label);
+                        }
+                    }
+                });
+            self.i.tuning.garage_query = query;
+            self.i.tuning.garage = garage;
+        }
+        self.i.tuning.spaces = Some(spaces);
+    }
+    fn purchase_panel(&mut self, ui: &mut Ui, target: Arc<Save>, source: Arc<Save>) {
+        let t = self.tr();
+        if !target.supported() || !source.supported() || source.version != target.version {
+            return;
+        }
+        let Some(src) = source
+            .vehicles
+            .iter()
+            .find(|x| x.owned && x.id == self.i.tuning.from && x.trailer == (self.i.page == 2))
+        else {
+            ui.weak(t("tPickSource"));
+            return;
+        };
+        let garage = self.i.tuning.garage.clone();
+        if garage.is_empty() {
+            return;
+        }
+        ui.strong(format!(
+            "{}   →   {} · {}",
+            self.tuning_label(&source.file.path, &src.id),
+            self.tuning_label(&target.file.path, ""),
+            self.garage_name(&garage)
+        ));
+        ui.weak(t("pDetails"));
+        if primary(ui, t("pPreview")) {
+            let from = src.id.clone();
+            self.start(ui.ctx(), "preview", move || {
+                Ok(Reply::Plan(Arc::new(purchase::plan(
+                    &target, &source, &from, &garage,
+                )?)))
+            });
+        }
+    }
     pub(super) fn tuning_label(&self, path: &Path, vehicle: &str) -> String {
         let Some(profile) = self
             .scan
@@ -278,6 +410,14 @@ impl Studio {
             return format!("{} · {vehicle}", path.display());
         };
         let slot = path.parent().map(leaf).unwrap_or_default();
+        let name = format!(
+            "{}{} / {slot}",
+            profile.name,
+            if profile.cloud { " · Steam Cloud" } else { "" }
+        );
+        if vehicle.is_empty() {
+            return name;
+        }
         let v = self
             .save
             .iter()
@@ -287,11 +427,7 @@ impl Studio {
         let model = v
             .map(|v| format!("{} {}", v.model, v.plate))
             .unwrap_or_default();
-        format!(
-            "{}{} / {slot} · {model} · {vehicle}",
-            profile.name,
-            if profile.cloud { " · Steam Cloud" } else { "" }
-        )
+        format!("{name} · {model} · {vehicle}")
     }
 
     fn tuning_panel(&mut self, ui: &mut Ui, target: Arc<Save>, source: Arc<Save>) {
@@ -367,8 +503,10 @@ impl Studio {
             }
         }
         ui.weak(t("tReplace"));
-        let response = ui.add_enabled(!picker.selected.is_empty(), Button::new(t("tPreview")));
-        if response.clicked() {
+        if ui
+            .add_enabled_ui(!picker.selected.is_empty(), |ui| primary(ui, t("tPreview")))
+            .inner
+        {
             let selected = picker.selected.clone();
             let id = v.id.clone();
             let from = src.id.clone();

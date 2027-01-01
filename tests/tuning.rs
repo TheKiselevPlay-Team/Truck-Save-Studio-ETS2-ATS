@@ -1,5 +1,6 @@
 use anyhow::Result;
 use std::{collections::BTreeSet, fs, path::Path};
+use truck_save_studio::operation::tuning::purchase;
 use truck_save_studio::{
     backup::Store,
     config::Game,
@@ -247,5 +248,139 @@ fn same_slot_transfer_keeps_the_donor() -> Result<()> {
     let text = std::str::from_utf8(p.preview())?;
     assert_eq!(text.matches("/engine/b.sii").count(), 2);
     assert!(text.contains("accessories[0]: .other"));
+    Ok(())
+}
+
+const EMPTY: &str = include_str!("fixtures/empty_garage.sii");
+
+#[test]
+fn purchase_registers_truck_with_log_in_empty_garage_without_spending() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let store = store(tmp.path(), Game::Ets2);
+    let target = save(
+        &store,
+        "AA",
+        &EMPTY.replace("\r\n", "\n").replace('\n', "\r\n"),
+    )?;
+    let source = save(
+        &store,
+        "BB",
+        &donor().replace(
+            "odometer: 999",
+            "odometer: 999\n wheels_wear: 1\n wheels_wear[0]: 0.7\n engine_wear: 0.2",
+        ),
+    )?;
+    let spaces = purchase::garages(&target, false);
+    assert_eq!(spaces.len(), 1);
+    assert_eq!(spaces[0].index, 1);
+    let p = purchase::plan(&target, &source, ".a", "garage.berlin")?;
+    let new = &p.changes[0].object_id;
+    let b = p.apply(&store)?;
+    let reloaded = Save::load(
+        store.game,
+        &target.profile,
+        target.file.path.parent().unwrap(),
+    )?;
+    let d = &reloaded.file.doc;
+    let player = d.one("player").unwrap();
+    assert_eq!(d.array(player, "trucks")?, [new]);
+    assert_eq!(
+        d.array(player, "truck_profit_logs")?,
+        [&d.one("profit_log").unwrap().id]
+    );
+    assert_eq!(
+        d.array(d.find_unit("garage.berlin").unwrap(), "vehicles")?,
+        ["null", new, "null"]
+    );
+    assert_eq!(d.find_field(player, "assigned_truck"), Some("null"));
+    assert_eq!(
+        d.find_field(d.one("bank").unwrap(), "money_account"),
+        Some("123456")
+    );
+    let v = d.find_unit(new).unwrap();
+    for key in ["odometer", "engine_wear", "wheels_wear[0]"] {
+        assert_eq!(d.find_field(v, key), Some("0"));
+    }
+    assert_eq!(d.array(v, "accessories")?.len(), 4);
+    assert!(std::str::from_utf8(p.preview())?.contains("lamp.two"));
+    assert_eq!(purchase::garages(&reloaded, false)[0].index, 2);
+    assert!(reloaded.vehicles[0].owned && !reloaded.vehicles[0].current);
+    assert_eq!(
+        fs::read(&source.file.path)?,
+        source.file.doc.serialize_sii()
+    );
+    store.restore_backup(&b)?;
+    assert_eq!(
+        fs::read(target.file.path)?,
+        EMPTY.replace("\r\n", "\n").replace('\n', "\r\n").as_bytes()
+    );
+    Ok(())
+}
+
+#[test]
+fn trailer_purchase_keeps_full_truck_bays_and_removes_cargo() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let store = store(tmp.path(), Game::Ats);
+    let target = save(
+        &store,
+        "AA",
+        &EMPTY
+            .replace("drivers[1]: null", "drivers[1]: .driver")
+            .replace("drivers[2]: null", "drivers[2]: .driver"),
+    )?;
+    let source=save(&store,"BB",&TRUCK.replace("accessories[2]: .disc","accessories[2]: .disc\n accessories[3]: .cargo").replace("cargo_mass: 222\n accessories: 3","cargo_mass: 222\n accessories: 4").replace("trailer_def : .definition", "vehicle_cargo_accessory : .cargo {\n data_path: \"/def/vehicle/cargo/item.sii\"\n}\ntrailer_def : .definition"))?;
+    assert!(purchase::garages(&target, false).is_empty());
+    assert!(purchase::plan(&target, &source, ".a", "garage.berlin").is_err());
+    let p = purchase::plan(&target, &source, ".tr", "garage.berlin")?;
+    let d = parse_sii(std::str::from_utf8(p.preview())?.into())?;
+    let u = d.one("trailer").unwrap();
+    let player = d.one("player").unwrap();
+    assert_eq!(
+        d.array(d.find_unit("garage.berlin").unwrap(), "trailers")?,
+        [&u.id]
+    );
+    assert_eq!(d.array(player, "trailers")?, [&u.id]);
+    assert_eq!(
+        d.array(player, "trailer_defs")?,
+        [&d.one("trailer_def").unwrap().id]
+    );
+    assert_eq!(
+        d.find_field(u, "trailer_definition"),
+        Some(d.one("trailer_def").unwrap().id.as_str())
+    );
+    assert_eq!(
+        d.array(player, "trailer_utilization_logs")?,
+        [&d.one("trailer_utilization_log").unwrap().id]
+    );
+    assert_eq!(d.find_field(u, "cargo_mass"), Some("0"));
+    assert_eq!(d.array(u, "accessories")?.len(), 3);
+    assert!(d.typed("vehicle_cargo_accessory").next().is_none());
+    assert_eq!(
+        d.find_field(d.one("bank").unwrap(), "money_account"),
+        Some("123456")
+    );
+    Ok(())
+}
+
+#[test]
+fn purchase_rejects_unowned_garage_invalid_logs_and_changed_source() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let store = store(tmp.path(), Game::Ats);
+    let target = save(&store, "AA", EMPTY)?;
+    let source = save(&store, "BB", TRUCK)?;
+    assert!(purchase::plan(&target, &source, ".a", "garage.locked").is_err());
+    let bad = save(
+        &store,
+        "CC",
+        &EMPTY.replace(
+            "truck_profit_logs: 0",
+            "truck_profit_logs: 1\n truck_profit_logs[0]: null",
+        ),
+    )?;
+    assert!(purchase::plan(&bad, &source, ".a", "garage.berlin").is_err());
+    let plan = purchase::plan(&target, &source, ".a", "garage.berlin")?;
+    fs::write(&source.file.path, donor())?;
+    assert!(plan.apply(&store).is_err());
+    assert_eq!(fs::read_to_string(&target.file.path)?, EMPTY);
     Ok(())
 }

@@ -213,7 +213,57 @@ fn tuning_studio(tmp: &Path, ctx: &Context) -> Result<Studio> {
     let mut app = Studio::new(c, tmp.into(), ctx);
     settle(&mut app, ctx)?;
     app.c.language = "ru".into();
+    app.i.tuning.tuning_only = true;
     Ok(app)
+}
+fn select_fleet_profile(app: &mut Studio, ctx: &Context, n: usize) -> Result<()> {
+    let p = &app.scan.profiles[n];
+    let name = p.name.clone();
+    let slot = format!("1   ·   {}", p.slots[0].date);
+    press(app, ctx, "pickProfile")?;
+    press_label(app, ctx, &name, true)?;
+    press(app, ctx, "pickSlot")?;
+    press_label(app, ctx, &slot, true)
+}
+
+#[test]
+fn add_to_garage_from_empty_fleet_and_open_the_new_truck() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let mut app = tuning_studio(tmp.path(), &ctx)?;
+    app.i.page = 1;
+    let file = app.scan.profiles[0].slots[0].path.join("game.sii");
+    let original = include_bytes!("../../tests/fixtures/empty_garage.sii");
+    std::fs::write(&file, original)?;
+    let name = leaf(&app.scan.profiles[1].path);
+    press(&mut app, &ctx, "pMode")?;
+    select_fleet_profile(&mut app, &ctx, 1)?;
+    press(&mut app, &ctx, "tLoad")?;
+    press_caption(
+        &mut app,
+        &ctx,
+        &format!("demo · {name}|germany · Текущий · .a"),
+    )?;
+    select_fleet_profile(&mut app, &ctx, 0)?;
+    press(&mut app, &ctx, "tLoadTarget")?;
+    let garage = app.garage_name("garage.berlin");
+    press(&mut app, &ctx, "pChoose")?;
+    press_label(&mut app, &ctx, &format!("{garage} · Место 2"), true)?;
+    press(&mut app, &ctx, "pPreview")?;
+    let plan = app
+        .pending
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("no preview"))?;
+    assert_eq!(std::fs::read(file)?, original);
+    app.confirm(&ctx, plan);
+    settle(&mut app, &ctx)?;
+    let save = app.save.as_ref().unwrap();
+    assert_eq!(save.vehicles.len(), 1);
+    assert_eq!(save.vehicles[0].garage, "garage.berlin");
+    assert_eq!(app.i.selected, save.vehicles[0].id);
+    assert_eq!(app.i.original.money, Some(123456));
+    assert_eq!(app.backups.len(), 1);
+    Ok(())
 }
 #[test]
 fn transfer_between_profiles_through_preview_and_confirmation() -> Result<()> {
@@ -228,20 +278,11 @@ fn transfer_between_profiles_through_preview_and_confirmation() -> Result<()> {
     let title = |path: &Path| format!("demo · {}|germany · Текущий · .a", leaf(path));
     let src = title(&app.scan.profiles[1].path);
     let dst = title(&app.scan.profiles[0].path);
-    let select_profile = |app: &mut Studio, n: usize| -> Result<()> {
-        let p = &app.scan.profiles[n];
-        let name = p.name.clone();
-        let slot = format!("1   ·   {}", p.slots[0].date);
-        press(app, &ctx, "pickProfile")?;
-        press_label(app, &ctx, &name, true)?;
-        press(app, &ctx, "pickSlot")?;
-        press_label(app, &ctx, &slot, true)
-    };
-    select_profile(&mut app, 1)?;
+    select_fleet_profile(&mut app, &ctx, 1)?;
     press(&mut app, &ctx, "tLoad")?;
     press_caption(&mut app, &ctx, &src)?;
     assert!(app.save.is_none());
-    select_profile(&mut app, 0)?;
+    select_fleet_profile(&mut app, &ctx, 0)?;
     press(&mut app, &ctx, "tLoadTarget")?;
     press_caption(&mut app, &ctx, &dst)?;
     press(&mut app, &ctx, "tAll")?;

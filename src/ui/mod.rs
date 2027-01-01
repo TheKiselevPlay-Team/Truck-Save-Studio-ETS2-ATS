@@ -45,7 +45,7 @@ enum Reply {
     Plan(Arc<ChangePlan>),
     Donor(Arc<Save>),
     MapUnchanged,
-    Saved(Box<Backup>, String, Option<String>),
+    Saved(Box<Backup>, String, Option<String>, Option<String>),
     Converted(Box<Backup>, String, String),
     EditorOpened,
     Deleted,
@@ -262,10 +262,10 @@ impl Studio {
                 self.clear_map_draft();
                 self.notice = "nochange".into();
             }
-            Ok(Reply::Saved(b, report, updated_hash)) => {
+            Ok(Reply::Saved(b, report, updated_hash, purchased)) => {
                 self.reader.clear_preview();
                 if let Some(hash) = updated_hash {
-                    if b.manifest.operation == "tuning" {
+                    if b.manifest.operation == "tuning" || purchased.is_some() {
                         if let Some(save) = &self.save
                             && let Some(draft) = self.drafts.get_mut(&save.file.path)
                             && draft.hash == save.file.hash
@@ -273,11 +273,16 @@ impl Studio {
                             draft.hash = hash;
                         }
                         self.backups.insert(0, *b);
-                        let selected = self.i.selected.clone();
-                        self.i.tuning.reset_target();
+                        let (selected, notice) = if let Some(id) = purchased {
+                            self.i.tuning = Default::default();
+                            (id, "pSaved")
+                        } else {
+                            self.i.tuning.reset_target();
+                            (self.i.selected.clone(), "tSaved")
+                        };
                         self.load_target(ctx);
                         self.i.selected = selected;
-                        self.notice = "tSaved".into();
+                        self.notice = notice.into();
                     } else {
                         let map = b.manifest.operation == "mapEdit";
                         self.finish_draft(map, hash);
@@ -352,15 +357,20 @@ impl Studio {
                     backup::digest(plan.preview()),
                 ));
             }
+            let purchased = edit
+                .as_ref()
+                .filter(|p| p.operation_name == "purchase")
+                .and_then(|p| p.changes.first())
+                .map(|c| c.object_id.clone());
             let hash = edit
                 .filter(|p| {
                     matches!(
                         p.operation_name.as_str(),
-                        "profileEdit" | "mapEdit" | "tuning"
+                        "profileEdit" | "mapEdit" | "tuning" | "purchase"
                     )
                 })
                 .map(|p| backup::digest(p.preview()));
-            Ok(Reply::Saved(Box::new(b), report, hash))
+            Ok(Reply::Saved(Box::new(b), report, hash, purchased))
         })
     }
     fn dialogs(&mut self, ctx: &Context) {
@@ -376,14 +386,21 @@ impl Studio {
                     .show(ui, |ui| {
                         match &p {
                             Pending::Edit(plan) => {
-                                btn = format!("{} • {}", t("apply"), t(&plan.operation_name));
+                                btn = match plan.operation_name.as_str() {
+                                    "purchase" => t("pPreview").to_owned(),
+                                    "tuning" => t("tPreview").to_owned(),
+                                    _ => format!("{} • {}", t("apply"), t(&plan.operation_name)),
+                                };
                                 ui.strong(t(&plan.operation_name));
                                 if let Some((path, vehicle)) = &plan.tuning_source {
                                     ui.strong(t("tDonor"));
                                     ui.label(self.tuning_label(path, vehicle))
                                         .on_hover_text(path.display().to_string());
                                     ui.strong(t("tTarget"));
-                                    if let Some(c) = plan.changes.first() {
+                                    if plan.operation_name == "purchase" {
+                                        ui.label(self.tuning_label(&plan.path, ""));
+                                        ui.weak(t("pDetails"));
+                                    } else if let Some(c) = plan.changes.first() {
                                         ui.label(self.tuning_label(&plan.path, &c.object_id));
                                     }
                                 }
@@ -404,7 +421,11 @@ impl Studio {
                                         field(&t, &c.field)
                                     ))
                                     .on_hover_text(&c.field);
-                                    if plan.tuning_source.is_some() {
+                                    if c.field == "pGarage" {
+                                        ui.strong(self.garage_name(&c.new_value));
+                                        continue;
+                                    }
+                                    if plan.operation_name == "tuning" {
                                         ui.push_id(&c.field, |ui| {
                                             ui.collapsing(
                                                 format!(

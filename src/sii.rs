@@ -97,8 +97,22 @@ impl Document {
         changes: &[(&str, &str, &str, &str)],
         arrays: &[(&Unit, &str, Vec<&str>)],
     ) -> Result<Vec<u8>> {
+        Ok(self.edit_with_units(changes, arrays, "", 0)?.into_bytes())
+    }
+    pub(crate) fn edit_with_units(
+        &self,
+        changes: &[(&str, &str, &str, &str)],
+        arrays: &[(&Unit, &str, Vec<&str>)],
+        units: &str,
+        added: usize,
+    ) -> Result<Self> {
         use std::fmt::Write;
         let mut edits = Vec::new();
+        if !units.is_empty() {
+            let last = self.units.last().context("unit")?.span.end;
+            let pos = last + self.raw[last..].find('\n').context("unit")? + 1;
+            edits.push((pos..pos, units));
+        }
         let mut inserts = Vec::new();
         for (u, key, extra) in arrays {
             let count = self.array(u, key)?.len();
@@ -152,7 +166,10 @@ impl Document {
         text.push_str(&self.raw[cursor..]);
         ensure!(text.len() <= 128 * 1024 * 1024, "128 MiB");
         let verified = parse_sii(text)?;
-        ensure!(verified.units.len() == self.units.len(), "unit count");
+        ensure!(
+            verified.units.len() == self.units.len() + added,
+            "unit count"
+        );
         for (u, key, extra) in arrays {
             let before = self.array(u, key)?;
             let after = verified.array(verified.find_unit(&u.id).context("unit")?, key)?;
@@ -170,7 +187,7 @@ impl Document {
                 "round trip"
             );
         }
-        Ok(verified.raw.into_bytes())
+        Ok(verified)
     }
 }
 fn clean(s: &str) -> Option<&str> {

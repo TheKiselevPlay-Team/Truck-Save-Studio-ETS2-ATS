@@ -1,0 +1,41 @@
+SiiNunit
+{
+economy : .e {
+ bank: .b
+ player: .p
+}
+bank : .b {
+ money_account: 123456
+}
+player : .p {
+ trucks: 0 # empty fleet
+ truck_profit_logs: 0
+ trailers: 0
+ trailer_utilization_logs: 0
+ trailer_defs: 0
+ assigned_truck: null
+ assigned_trailer: null
+}
+garage : garage.berlin {
+ status: 2
+ vehicles: 3
+ vehicles[0]: null
+ vehicles[1]: null
+ vehicles[2]: null
+ drivers: 3
+ drivers[0]: .driver
+ drivers[1]: null
+ drivers[2]: null
+ trailers: 0
+}
+driver_ai : .driver {
+}
+garage : garage.locked {
+ status: 0
+ vehicles: 1
+ vehicles[0]: null
+ drivers: 1
+ drivers[0]: null
+ trailers: 0
+}
+} // end

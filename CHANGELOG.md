@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.8.0 — 1 января 2027
+
+### Что нового
+- В режиме «Новая техника» можно бесплатно добавить копию собственного грузовика или одиночного прицепа с тюнингом в выбранный гараж получателя. Такая же модель у получателя не требуется.
+- Грузовик занимает свободное место без водителя. Прицеп добавляется в список прицепов гаража. Номер и тюнинг сохраняются, пробег и износ обнуляются. Баланс и активная техника не меняются.
+- Для изменения существующей техники той же модели есть кнопка «Перенести тюнинг». Оба режима показывают изменения до записи и создают резервную копию. Проверьте наличие нужных модов и DLC.
+
+### What's new
+- New vehicle mode adds a free copy of an owned truck or single trailer with its tuning to a garage of your choice. The recipient does not need to own the same model.
+- Trucks use a free bay without a driver. Trailers go into the garage trailer list. Copies keep tuning and plates with zero mileage and wear. Balance and active vehicles stay unchanged.
+- Use Transfer selected tuning for an existing vehicle of the same model. Both modes preview changes and create a backup before writing. Check required mods and DLC.
+
 ## 0.7.1 — 1 января 2027
 
 ### Что нового

@@ -1,6 +1,7 @@
 //! Replace selected accessory groups on an existing owned vehicle.
 //! Never import a donor's vehicle, driver, job, trailer definition or garage.
 use super::*;
+pub mod purchase;
 use std::{
     collections::{BTreeSet, HashMap},
     fmt::Write,
@@ -321,6 +322,16 @@ pub fn plan(
         changed.insert(key);
     }
     ensure!(!changed.is_empty(), "No changes");
+    track_source(&mut plan, target, source, from)?;
+    plan.bytes = Arc::new(rebuild(d, u, &old, sd, &new, &changed)?);
+    Ok(plan)
+}
+
+fn track_source(plan: &mut ChangePlan, target: &Save, source: &Save, from: &str) -> Result<()> {
+    ensure!(
+        source.file.path != target.file.path || source.file.hash == target.file.hash,
+        "Source changed"
+    );
     plan.tuning_source = Some((source.file.path.clone(), from.to_owned()));
     plan.warnings.push("tCheck".into());
     if source.active_mods != target.active_mods || source.dependencies != target.dependencies {
@@ -334,8 +345,7 @@ pub fn plan(
                 .map(|f| (f.path.clone(), f.hash.clone())),
         );
     }
-    plan.bytes = Arc::new(rebuild(d, u, &old, sd, &new, &changed)?);
-    Ok(plan)
+    Ok(())
 }
 
 fn full_line(raw: &str, span: Range<usize>) -> Range<usize> {
