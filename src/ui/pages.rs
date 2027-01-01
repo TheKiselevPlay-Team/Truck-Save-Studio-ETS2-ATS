@@ -1,5 +1,5 @@
 use super::*;
-use truck_save_studio::operation::Vehicle;
+use truck_save_studio::operation::{Vehicle, plates};
 impl Studio {
     fn profiles(&mut self, ui: &mut Ui) {
         let t = self.tr();
@@ -222,7 +222,7 @@ impl Studio {
                     && (self.i.filter == 0
                         || self.i.filter == 1 && v.owned
                         || self.i.filter == 2 && v.current)
-                    && format!("{} {} {}", v.model, v.id, v.plate)
+                    && format!("{} {} {}", v.model, v.id, plates::display(&v.plate))
                         .to_lowercase()
                         .contains(&q)
             })
@@ -263,9 +263,9 @@ impl Studio {
             .and_then(|u| d.find_field(u, "odometer"))
             .and_then(|x| x.parse().ok())
             .unwrap_or(0);
-        let (a, b) = v.plate.rsplit_once('|').unwrap_or_default();
-        self.i.plate = a.into();
-        self.i.country = b.into();
+        self.i.plate = plates::Plate::read(s.game, v.trailer, &v.plate);
+        self.i.fuel = 100;
+        self.i.permanent = false;
     }
     fn list(&mut self, ui: &mut Ui, s: &Save, vs: &[&Vehicle]) {
         let t = self.tr();
@@ -286,7 +286,7 @@ impl Studio {
                         let title = format!(
                             "{}  {}",
                             if v.model.is_empty() { &v.id } else { &v.model },
-                            v.plate
+                            plates::display(&v.plate)
                         );
                         let desc = format!(
                             "{}   {}   {}",
@@ -339,76 +339,7 @@ impl Studio {
                 return;
             }
             ui.separator();
-            ui.strong(t("edit"));
-            ui.checkbox(&mut self.i.all, t("whole"));
-            let ids = if self.i.all {
-                s.vehicles
-                    .iter()
-                    .filter(|other| other.owned && other.trailer == v.trailer)
-                    .map(|x| x.id.clone())
-                    .collect()
-            } else {
-                vec![v.id.clone()]
-            };
-            if ui
-                .button(format!("{}   ·   {}", t("repair"), ids.len()))
-                .clicked()
-            {
-                self.request(ui.ctx(), ids.clone(), Request::Repair)
-            }
-            if !v.trailer {
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(Slider::new(&mut self.i.fuel, 0..=100).suffix(" %"));
-                    if primary(ui, t("fuel")) {
-                        self.request(ui.ctx(), ids.clone(), Request::Fuel(self.i.fuel))
-                    }
-                });
-            }
-            if self.i.all {
-                return;
-            }
-            if !v.trailer {
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(
-                        DragValue::new(&mut self.i.km)
-                            .range(0..=99_999_999)
-                            .suffix(format!(" {}", t("km"))),
-                    );
-                    if ui.button(t("mileage")).clicked() {
-                        self.request(ui.ctx(), ids.clone(), Request::Mileage(self.i.km))
-                    }
-                });
-            }
-            if !v.plate.is_empty() {
-                ui.collapsing(t("plate"), |ui| {
-                    ui.add(TextEdit::singleline(&mut self.i.plate).char_limit(12));
-                    ui.weak("A–Z   0–9   -");
-                    let countries = s
-                        .vehicles
-                        .iter()
-                        .filter_map(|v| v.plate.rsplit_once('|').map(|(_, c)| c.to_owned()))
-                        .collect::<std::collections::BTreeSet<_>>();
-                    ComboBox::from_label(t("country"))
-                        .selected_text(locale::country(&t, &self.i.country))
-                        .show_ui(ui, |ui| {
-                            for id in countries {
-                                ui.selectable_value(
-                                    &mut self.i.country,
-                                    id.clone(),
-                                    locale::country(&t, &id),
-                                )
-                                .on_hover_text(id);
-                            }
-                        });
-                    if ui.button(t("preview")).clicked() {
-                        self.request(
-                            ui.ctx(),
-                            ids.clone(),
-                            Request::Plate(self.i.plate.clone(), self.i.country.clone()),
-                        )
-                    }
-                });
-            }
+            self.service_controls(ui, s, v);
         });
     }
     pub(super) fn profile(&mut self, ui: &mut Ui) {

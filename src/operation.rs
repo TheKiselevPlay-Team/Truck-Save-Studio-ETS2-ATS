@@ -119,9 +119,11 @@ pub enum Request {
     Experience(u32),
     Skills,
     Repair,
+    RestoreWear,
     Fuel(u8),
     Mileage(u32),
     Plate(String, String),
+    Registration(plates::Plate),
     Transfer(Vehicle, String),
 }
 pub fn number(v: &str) -> Result<f32> {
@@ -391,17 +393,21 @@ impl Save {
                     "skills",
                 );
             }
-            Request::Repair => "repair",
+            Request::Repair | Request::RestoreWear => "repair",
             Request::Fuel(_) => "fuel",
             Request::Mileage(_) => "mileage",
-            Request::Plate(..) => "plate",
+            Request::Plate(..) | Request::Registration(_) => "plate",
             Request::Transfer(_, part) => part,
         };
         let mut plan = self.begin(name)?;
         let d = &self.file.doc;
         ensure!(
             !ids.is_empty()
-                && (ids.len() == 1 || matches!(request, Request::Fuel(_) | Request::Repair)),
+                && (ids.len() == 1
+                    || matches!(
+                        request,
+                        Request::Fuel(_) | Request::Repair | Request::RestoreWear
+                    )),
             "selection"
         );
         for id in ids {
@@ -420,7 +426,7 @@ impl Save {
                 "schema"
             );
             match &request {
-                Request::Repair => {
+                Request::Repair | Request::RestoreWear => {
                     let names = if v.trailer {
                         &["trailer_body_wear", "chassis_wear"][..]
                     } else {
@@ -442,45 +448,70 @@ impl Save {
                             plan.change(u, &format!("wheels_wear[{i}]"), old, "0")
                         }
                     }
-                    plan.skipped.push(format!("{id} • *_wear_unfixable"));
+                    if matches!(request, Request::RestoreWear) {
+                        for k in names {
+                            let key = format!("{k}_unfixable");
+                            if let Some(old) = d.find_field(u, &key)
+                                && relative(old)? > 0.
+                            {
+                                plan.change(u, &key, old, "0");
+                            }
+                        }
+                        if d.find_field(u, "wheels_wear_unfixable").is_some() {
+                            let wheels = d.array(u, "wheels_wear_unfixable")?;
+                            ensure!(wheels.len() == d.array(u, "wheels_wear")?.len(), "wear");
+                            for (i, old) in wheels.iter().enumerate() {
+                                if relative(old)? > 0. {
+                                    plan.change(
+                                        u,
+                                        &format!("wheels_wear_unfixable[{i}]"),
+                                        old,
+                                        "0",
+                                    );
+                                }
+                            }
+                        }
+                    } else {
+                        plan.skipped.push(format!("{id} • *_wear_unfixable"));
+                    }
                 }
                 Request::Fuel(n) => {
                     ensure!(!v.trailer && *n <= 100, "fuel");
                     let old = d.find_field(u, "fuel_relative").context("fuel_relative")?;
-                    relative(old)?;
-                    plan.change(u, "fuel_relative", old, &(f32::from(*n) / 100.).to_string())
+                    let level = f32::from(*n) / 100.;
+                    if relative(old)? != level {
+                        plan.change(u, "fuel_relative", old, &level.to_string())
+                    }
                 }
                 Request::Mileage(n) => {
-                    ensure!(!v.trailer && *n < 100_000_000, "odometer");
+                    ensure!(*n < 100_000_000, "odometer");
                     let old = d.find_field(u, "odometer").context("odometer")?;
                     old.parse::<u32>()?;
                     plan.change(u, "odometer", old, &n.to_string());
                     plan.skipped
                         .push("integrity_odometer • trip_distance_km • odometer_float_part".into())
                 }
-                Request::Plate(text, country) => {
+                Request::Plate(..) | Request::Registration(_) => {
                     let old = d.find_field(u, "license_plate").context("license_plate")?;
-                    ensure!(
-                        old.starts_with('"')
-                            && old.ends_with('"')
-                            && old.contains('|')
-                            && self.vehicles.iter().any(|x| x
-                                .plate
-                                .rsplit_once('|')
-                                .is_some_and(|(_, c)| c == country))
-                            && country.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-                            && !country.is_empty(),
-                        "country"
-                    );
-                    ensure!(
-                        !text.trim().is_empty()
-                            && text.len() <= 12
-                            && text
-                                .bytes()
-                                .all(|b| b.is_ascii_alphanumeric() || b" -".contains(&b)),
-                        "plate"
-                    );
-                    plan.change(u, "license_plate", old, &format!("\"{text}|{country}\""))
+                    ensure!(old.starts_with('"') && old.ends_with('"'), "plate");
+                    let spec = match &request {
+                        Request::Plate(text, country) => plates::Plate::free(country, text),
+                        Request::Registration(p) => p.clone(),
+                        _ => unreachable!(),
+                    };
+                    let known = self.vehicles.iter().any(|v| {
+                        v.plate
+                            .rsplit_once('|')
+                            .is_some_and(|(_, c)| c == spec.country)
+                    });
+                    let new = spec.encode(self.game, v.trailer, known)?;
+                    if spec.needs_mod(self.game) {
+                        plan.warnings.push("lpMod".into());
+                    }
+                    if !spec.flag.is_empty() {
+                        plan.warnings.push("lpFlagHint".into());
+                    }
+                    plan.change(u, "license_plate", old, &new)
                 }
                 Request::Transfer(source, part) => {
                     ensure!(
@@ -614,6 +645,7 @@ pub fn config_plan(game: Game, root: &Path, key: &str) -> Result<ChangePlan> {
         bytes: Arc::new(new),
     })
 }
+pub mod plates;
 pub mod progress;
 pub mod text;
 pub mod transfer;

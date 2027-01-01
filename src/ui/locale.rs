@@ -23,6 +23,15 @@ pub(super) fn field(t: &Tr, key: &str) -> String {
     result
 }
 pub(super) fn value(t: &Tr, key: &str, v: &str) -> String {
+    if key == "license_plate" {
+        let text = truck_save_studio::operation::plates::display(v);
+        if let Some((number, id)) = text.rsplit_once(" · ") {
+            let state = t(&format!("state.{id}"));
+            let region = if state == "?" { country(t, id) } else { state };
+            return format!("{number} · {region}");
+        }
+        return text;
+    }
     if key == "adr"
         && let Ok(mask) = v.parse::<u32>()
     {
@@ -93,11 +102,10 @@ pub(super) fn feedback(t: &Tr, s: &str) -> &'static str {
         "Unsafe path" | "Reparse point" => "unsafe",
         "updateInvalid" | "updateInstallError" | "updateRestoreError" | "roadInstall"
         | "roadFormat" | "roadMap" | "explorerFailed" | "editorFailed" | "noPlus" | "tBad"
-        | "pFormat" | "pGarageError" | "pChain" | "tMismatch" | "tShared" | "tLayout"
-        | "mapMismatch" | "decoderIntegrity" | "decoderFailed" | "extension" | "invalidText"
-        | "decoderStart" | "copyExists" | "exportType" | "manyLines" => {
-            s.split(": ").next().unwrap_or_default()
-        }
+        | "lpPattern" | "lpRegionError" | "lpRussian" | "lpFlagError" | "pFormat"
+        | "pGarageError" | "pChain" | "tMismatch" | "tShared" | "tLayout" | "mapMismatch"
+        | "decoderIntegrity" | "decoderFailed" | "extension" | "invalidText" | "decoderStart"
+        | "copyExists" | "exportType" | "manyLines" => s.split(": ").next().unwrap_or_default(),
         other if other.contains("timeout / output limit") => "timeout",
         other if other.starts_with("SII_Decrypt.exe") => "decoderFailed",
         other if other.contains("SII • line") => "invalidText",

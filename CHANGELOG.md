@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.0 — 1 января 2027
+
+### Что нового
+- В «Грузовиках» и «Прицепах» появились отдельные пункты «Ремонт», «Номерной знак» и «Пробег». У грузовиков также есть «Заправка». После записи редактор возвращается к выбранной технике.
+- Для номеров доступны шаблоны и свободный ввод, 41 вариант ETS2 и 50 штатов ATS. Для России, Беларуси и Казахстана регион вводится отдельно. Для совместимых форматов доступны 15 флагов. Звёздочкой отмечены варианты для модов. Вид в игре может отличаться от предпросмотра.
+- Пробег теперь можно менять и у прицепов. В ATS можно вводить мили. Для ремонта добавлена галочка полного восстановления деталей. Заправка и ремонт доступны для одной машины или всех собственных машин выбранного типа.
+
+### What's new
+- Trucks and Trailers have separate Repair, License plate and Mileage tabs. Trucks also have a Refuel tab. The editor returns to the selected vehicle after saving.
+- Use templates or custom text for 41 ETS2 regions and all 50 US states in ATS. Russia, Belarus and Kazakhstan have a separate region field. Compatible layouts offer 15 flags. An asterisk marks mod-dependent options. In-game appearance may differ from the preview.
+- Edit trailer mileage and enter miles in ATS. Repair can optionally restore permanent wear. Refuelling and repairs work on one vehicle or all owned vehicles of the selected type.
+
 ## 0.8.0 — 1 января 2027
 
 ### Что нового

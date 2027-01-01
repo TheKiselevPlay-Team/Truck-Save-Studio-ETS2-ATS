@@ -285,7 +285,12 @@ pub fn plan(target: &Save, source: &Save, from: &str, garage: &str) -> Result<Ch
             && new_vehicle.trailer == v.trailer,
         FORMAT
     );
-    plan.change(root, "pModel", "—", &format!("{}  {}", v.model, v.plate));
+    plan.change(
+        root,
+        "pModel",
+        "—",
+        &format!("{}  {}", v.model, plates::display(&v.plate)),
+    );
     plan.change(g, "pGarage", "—", garage);
     if !v.trailer {
         plan.change(g, "pSlot", "—", &(index + 1).to_string());

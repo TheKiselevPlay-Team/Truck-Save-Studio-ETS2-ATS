@@ -93,7 +93,7 @@ fn vehicle_list(
                     let v = filtered[i];
                     let text = [
                         v.model.as_str(),
-                        v.plate.as_str(),
+                        truck_save_studio::operation::plates::display(&v.plate).as_str(),
                         v.garage.as_str(),
                         if v.current { t("current") } else { "" },
                         v.id.as_str(),
@@ -120,14 +120,11 @@ fn vehicle_list(
 impl Studio {
     pub(super) fn fleet_page(&mut self, ui: &mut Ui) {
         let t = self.tr();
-        ui.horizontal_wrapped(|ui| {
-            let before = self.i.tuning.tuning_only;
-            ui.selectable_value(&mut self.i.tuning.tuning_only, false, t("pMode"));
-            ui.selectable_value(&mut self.i.tuning.tuning_only, true, t("tuning"));
-            if before != self.i.tuning.tuning_only {
-                self.i.tuning.clear_sections();
-            }
-        });
+        self.fleet_tabs(ui);
+        if self.i.service.is_some() {
+            self.service_page(ui);
+            return;
+        }
         ui.weak(t(if self.i.tuning.tuning_only {
             "tHelp"
         } else {
@@ -236,7 +233,11 @@ impl Studio {
     }
     pub(super) fn load_target(&mut self, ctx: &Context) {
         let picker = std::mem::take(&mut self.i.tuning);
+        let service = self.i.service;
+        let miles = self.i.miles;
         self.load_slot(ctx, self.i.page);
+        self.i.service = service;
+        self.i.miles = miles;
         self.i.tuning = picker;
     }
     fn target_card(&mut self, ui: &mut Ui) {
@@ -425,7 +426,13 @@ impl Studio {
             .find(|s| s.file.path == path)
             .and_then(|s| s.vehicles.iter().find(|v| v.id == vehicle));
         let model = v
-            .map(|v| format!("{} {}", v.model, v.plate))
+            .map(|v| {
+                format!(
+                    "{} {}",
+                    v.model,
+                    truck_save_studio::operation::plates::display(&v.plate)
+                )
+            })
             .unwrap_or_default();
         format!("{name} · {model} · {vehicle}")
     }

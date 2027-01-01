@@ -2,6 +2,7 @@ mod editor;
 mod external;
 mod locale;
 mod pages;
+mod service;
 mod viewer;
 use locale::{feedback, field, property, skipped};
 pub mod theme;
@@ -73,8 +74,10 @@ struct Inputs {
     selected: String,
     km: u32,
     fuel: u8,
-    plate: String,
-    country: String,
+    plate: truck_save_studio::operation::plates::Plate,
+    service: Option<&'static str>,
+    permanent: bool,
+    miles: bool,
     original: progress::Progress,
     tuning: tuning::Picker,
     city: String,
@@ -247,7 +250,11 @@ impl Studio {
                 self.i.page = page;
                 self.i.fuel = 100;
                 self.i.original = progress::Progress::read(&s);
-                self.i.filter = usize::from(s.vehicles.iter().any(|v| v.owned && !v.trailer));
+                self.i.filter = usize::from(
+                    s.vehicles
+                        .iter()
+                        .any(|v| v.owned && v.trailer == (page == 2)),
+                );
                 if let Some(v) = s.vehicles.iter().find(|v| v.id == self.i.selected) {
                     self.select_vehicle(&s, v);
                 } else {
@@ -265,7 +272,12 @@ impl Studio {
             Ok(Reply::Saved(b, report, updated_hash, purchased)) => {
                 self.reader.clear_preview();
                 if let Some(hash) = updated_hash {
-                    if b.manifest.operation == "tuning" || purchased.is_some() {
+                    if matches!(
+                        b.manifest.operation.as_str(),
+                        "repair" | "fuel" | "mileage" | "plate" | "tuning"
+                    ) || purchased.is_some()
+                    {
+                        let service = b.manifest.operation != "tuning" && purchased.is_none();
                         if let Some(save) = &self.save
                             && let Some(draft) = self.drafts.get_mut(&save.file.path)
                             && draft.hash == save.file.hash
@@ -278,7 +290,10 @@ impl Studio {
                             (id, "pSaved")
                         } else {
                             self.i.tuning.reset_target();
-                            (self.i.selected.clone(), "tSaved")
+                            (
+                                self.i.selected.clone(),
+                                if service { "serviceSaved" } else { "tSaved" },
+                            )
                         };
                         self.load_target(ctx);
                         self.i.selected = selected;
@@ -366,7 +381,14 @@ impl Studio {
                 .filter(|p| {
                     matches!(
                         p.operation_name.as_str(),
-                        "profileEdit" | "mapEdit" | "tuning" | "purchase"
+                        "profileEdit"
+                            | "mapEdit"
+                            | "tuning"
+                            | "purchase"
+                            | "plate"
+                            | "repair"
+                            | "fuel"
+                            | "mileage"
                     )
                 })
                 .map(|p| backup::digest(p.preview()));
@@ -686,6 +708,9 @@ impl Studio {
                         if response.on_hover_text(t(key)).clicked() {
                             if i == 1 || i == 2 {
                                 self.i.tuning.reset_vehicles();
+                                if i == 2 && self.i.service == Some("refuel") {
+                                    self.i.service = Some("repair");
+                                }
                                 self.i.filter = usize::from(self.save.as_ref().is_some_and(|s| {
                                     s.vehicles.iter().any(|v| v.owned && v.trailer == (i == 2))
                                 }));

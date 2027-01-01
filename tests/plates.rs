@@ -1,0 +1,116 @@
+use anyhow::Result;
+use truck_save_studio::{config::Game, operation::plates::*};
+
+#[test]
+fn catalog_round_trip_for_both_vehicle_types() -> Result<()> {
+    for game in [Game::Ets2, Game::Ats] {
+        let mut ids = std::collections::HashSet::new();
+        for style in catalog(game) {
+            let id = style.id;
+            assert!(ids.insert(id));
+            for trailer in [false, true] {
+                let mut p = Plate::with_country(game, id);
+                p.text = p.mask(game, trailer).replace('A', "B").replace('0', "4");
+                p.region = match id {
+                    "russia" => "197",
+                    "kazakhstan" => "01",
+                    "belarus" => "7",
+                    "france" => "2A",
+                    _ => "",
+                }
+                .into();
+                let encoded = p.encode(game, trailer, false)?;
+                let back = Plate::read(game, trailer, encoded.trim_matches('"'));
+                assert_eq!(back.encode(game, trailer, false)?, encoded, "{id} {back:?}");
+                assert!(!back.custom);
+                assert!(!display(&encoded).contains('<'));
+            }
+        }
+    }
+    assert_eq!(USA.len(), 50);
+    Ok(())
+}
+
+#[test]
+fn masks_and_region_validation() -> Result<()> {
+    let game = Game::Ets2;
+    let mut p = Plate::with_country(game, "russia");
+    p.text = "а123вс".into();
+    p.region = "77".into();
+    let raw = p.encode(game, false, false)?;
+    assert!(
+        raw.contains("A123BC</align>") && raw.ends_with("<sup>77</sup></align></font>|russia\"")
+    );
+    assert!(p.encode(game, true, false).is_err());
+    p.text = "ае 0012".into();
+    assert!(p.encode(game, true, false)?.contains("AE0012"));
+    for region in ["1", "1X", "1111", "<ret>"] {
+        p.region = region.into();
+        assert!(p.encode(game, true, false).is_err());
+    }
+    for (id, text, region, trailer, expected) in [
+        ("germany", "B CD 123", "", false, "/lp/germany/b.mat"),
+        ("france", "ab123cd", "31", false, "/lp/france/31.mat"),
+        ("belarus", "АВ1234", "3", false, "AB 1234-3|belarus"),
+        ("belarus", "Х0010К", "7", true, "X 0010 K-7|belarus"),
+        ("kazakhstan", "001AAA", "09", false, "001AAA</align>"),
+        ("kazakhstan", "05ABC", "10", true, "05 ABC</align>"),
+        ("texas", "A012345", "", false, "A01-2345|texas"),
+        ("california", "1AB2345", "", true, "1AB2345|california"),
+    ] {
+        let game = if style(Game::Ats, id).is_some() {
+            Game::Ats
+        } else {
+            Game::Ets2
+        };
+        let mut p = Plate::with_country(game, id);
+        p.text = text.into();
+        p.region = region.into();
+        let encoded = p.encode(game, trailer, false)?;
+        assert!(encoded.contains(expected), "{encoded}");
+        let parsed = Plate::read(game, trailer, encoded.trim_matches('"'));
+        assert_eq!(parsed.encode(game, trailer, false)?, encoded);
+    }
+    Ok(())
+}
+#[test]
+fn flags_are_bounded_and_custom_text_cannot_inject_tags() -> Result<()> {
+    for &(id, _, _) in FLAGS {
+        let mut plate = Plate::free("poland", "ABC 123");
+        plate.flag = id.into();
+        let text = plate.encode(Game::Ets2, false, false)?;
+        assert!(text.contains("/material/ui/white.mat"));
+        let copy = Plate::read(Game::Ets2, false, text.trim_matches('"'));
+        assert_eq!(copy.flag, id);
+        assert!(display(&text).contains("ABC 123"));
+        assert_eq!(copy.encode(Game::Ets2, false, false)?, text);
+    }
+    for bad in [
+        "X|foo",
+        "<ret>",
+        "A\"",
+        "AA\nB",
+        "too many characters",
+        "\\x22",
+    ] {
+        assert!(
+            Plate::free("germany", bad)
+                .encode(Game::Ets2, false, false)
+                .is_err()
+        );
+    }
+    let mut p = Plate::free("russia", "AB1234");
+    p.flag = "germany".into();
+    assert!(p.encode(Game::Ets2, true, false).is_err());
+    assert!(
+        Plate::free("germany", "HELLO")
+            .encode(Game::Ats, true, false)
+            .is_err()
+    );
+    assert!(
+        Plate::free("california", "ABC")
+            .encode(Game::Ets2, true, false)
+            .is_err()
+    );
+    Ok(())
+}

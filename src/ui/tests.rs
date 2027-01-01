@@ -152,7 +152,7 @@ fn transfer_between_profiles_trailer_recipient_switch() -> Result<()> {
     let [first, donor, second] = [0, 1, 2].map(path);
     let original = std::fs::read(&first)?;
     let src = std::fs::read(&donor)?;
-    let title = |i: usize| format!("box · {}|test · .tr", leaf(&app.scan.profiles[i].path));
+    let title = |i: usize| format!("box · {} · test · .tr", leaf(&app.scan.profiles[i].path));
     let [a, b, c] = [0, 1, 2].map(title);
     app.choose_target((Some(0), Some(0)));
     press(&mut app, &ctx, "tLoadTarget")?;
@@ -242,7 +242,7 @@ fn add_to_garage_from_empty_fleet_and_open_the_new_truck() -> Result<()> {
     press_caption(
         &mut app,
         &ctx,
-        &format!("demo · {name}|germany · Текущий · .a"),
+        &format!("demo · {name} · germany · Текущий · .a"),
     )?;
     select_fleet_profile(&mut app, &ctx, 0)?;
     press(&mut app, &ctx, "tLoadTarget")?;
@@ -266,6 +266,74 @@ fn add_to_garage_from_empty_fleet_and_open_the_new_truck() -> Result<()> {
     Ok(())
 }
 #[test]
+fn vehicle_service_tabs_save_to_the_selected_vehicle() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let mut app = tuning_studio(tmp.path(), &ctx)?;
+    app.i.page = 1;
+    let path = app.scan.profiles[0].slots[0].path.join("game.sii");
+    let text=std::fs::read_to_string(&path)?.replace("trailer : .tr {","trailer : .tr {\n odometer: 42\n integrity_odometer: 100\n trailer_body_wear_unfixable: 0.5");
+    std::fs::write(&path, text)?;
+    let apply = |app: &mut Studio| -> Result<()> {
+        let pending = app
+            .pending
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("Missing plan"))?;
+        app.confirm(&ctx, pending);
+        settle(app, &ctx)?;
+        app.show_report = false;
+        Ok(())
+    };
+    press(&mut app, &ctx, "refuel")?;
+    select_fleet_profile(&mut app, &ctx, 0)?;
+    press(&mut app, &ctx, "serviceLoad")?;
+    let fill = format!("{} · 100 % × 1", app.tr()("fuel"));
+    press_caption(&mut app, &ctx, &fill)?;
+    apply(&mut app)?;
+    assert_eq!(app.i.page, 1);
+    assert_eq!(app.i.service, Some("refuel"));
+    assert!(std::fs::read_to_string(&path)?.contains("fuel_relative: 1"));
+    app.i.page = 2;
+    app.i.service = None;
+    assert!(press(&mut app, &ctx, "refuel").is_err());
+    press(&mut app, &ctx, "repair")?;
+    press(&mut app, &ctx, "restoreWear")?;
+    press_caption(&mut app, &ctx, "Отремонтировать · 1")?;
+    apply(&mut app)?;
+    assert_eq!(app.i.selected, ".tr");
+    let text = std::fs::read_to_string(&path)?;
+    assert!(
+        text.contains("trailer_body_wear_unfixable: 0\n")
+            && text.contains("engine_wear_unfixable: 0.15")
+    );
+    press(&mut app, &ctx, "odometer")?;
+    app.i.km = 5000;
+    press(&mut app, &ctx, "mileage")?;
+    apply(&mut app)?;
+    assert_eq!(app.i.km, 5000);
+    assert!(std::fs::read_to_string(&path)?.contains("integrity_odometer: 100"));
+    press(&mut app, &ctx, "license_plate")?;
+    app.i.plate = truck_save_studio::operation::plates::Plate::with_country(Game::Ets2, "russia");
+    app.i.plate.text = "АВ0007".into();
+    app.i.plate.region = "777".into();
+    app.c.language = "en".into();
+    press(&mut app, &ctx, "lpSave")?;
+    apply(&mut app)?;
+    assert_eq!(app.i.plate.region, "777");
+    assert_eq!(app.i.plate.text, "AB0007");
+    assert_eq!(app.i.page, 2);
+    assert_eq!(app.backups.len(), 4);
+    assert!(
+        app.save
+            .as_ref()
+            .unwrap()
+            .plan(&[".tr".into()], Request::Fuel(100))
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn transfer_between_profiles_through_preview_and_confirmation() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let ctx = Context::default();
@@ -275,7 +343,7 @@ fn transfer_between_profiles_through_preview_and_confirmation() -> Result<()> {
     let source = app.scan.profiles[1].slots[0].path.join("game.sii");
     let old = std::fs::read(&target)?;
     let donor = std::fs::read(&source)?;
-    let title = |path: &Path| format!("demo · {}|germany · Текущий · .a", leaf(path));
+    let title = |path: &Path| format!("demo · {} · germany · Текущий · .a", leaf(path));
     let src = title(&app.scan.profiles[1].path);
     let dst = title(&app.scan.profiles[0].path);
     select_fleet_profile(&mut app, &ctx, 1)?;
