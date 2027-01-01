@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.6.5 — 1 января 2027
+
+### Что нового
+- В GitHub Releases программа теперь поставляется в полном ZIP. Отдельно доступна контрольная сумма EXE.
+- Встроенное обновление загружает ZIP, проверяет архив и EXE по SHA-256 и заменяет только программу. Настройки и резервные копии сохраняются.
+- При переходе с 0.6.4 или более ранней версии один раз скачайте ZIP, закройте редактор и замените truck-save-studio.exe вручную. Дальше обновляйтесь в программе.
+
+### What's new
+- GitHub Releases now distributes the app in a complete ZIP. The EXE checksum is available separately.
+- In-app updates download the ZIP, check both the archive and the executable with SHA-256, and replace only the program. Settings and backups are preserved.
+- For 0.6.4 or earlier, download the ZIP once, close the editor and replace truck-save-studio.exe manually. Future updates can be installed inside the app.
+
 ## 0.6.4 — 31 декабря 2026
 
 ### Что нового

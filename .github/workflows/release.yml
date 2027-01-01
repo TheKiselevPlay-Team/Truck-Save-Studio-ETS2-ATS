@@ -36,7 +36,7 @@ jobs:
           rustup override set 1.100.1-x86_64-pc-windows-msvc
       - name: Check formatting, lint, test and build
         run: ./packaging.ps1 -BuildOnly
-      - name: Publish portable ZIP, updater EXE, checksum and release notes
+      - name: Publish portable ZIP, checksum and release notes
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/release.ps1 -Publish

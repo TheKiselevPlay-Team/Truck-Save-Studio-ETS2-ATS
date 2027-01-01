@@ -14,6 +14,7 @@ pub use install::finish_restart;
 
 const REPO: &str = "TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS";
 const EXE: &str = "truck-save-studio.exe";
+const ZIP: &str = "truck-save-studio.zip";
 const SUMS: &str = "SHA256SUMS.txt";
 const MAX_EXE: u64 = 64 * 1024 * 1024;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -40,7 +41,7 @@ struct Asset {
 pub struct Release {
     version: String,
     notes: String,
-    exe: Asset,
+    archive: Asset,
     sums: Asset,
 }
 
@@ -194,7 +195,7 @@ impl Release {
         };
         Ok(Self {
             version: version.to_owned(),
-            exe: asset(EXE, MAX_EXE)?,
+            archive: asset(ZIP, MAX_EXE)?,
             sums: asset(SUMS, 1024)?,
             notes: m.body,
         })
@@ -203,7 +204,7 @@ impl Release {
         &self.version
     }
     pub fn size(&self) -> u64 {
-        self.exe.size
+        self.archive.size
     }
     pub fn newer(&self) -> bool {
         matches!((version_number(&self.version),version_number(VERSION)),(Ok(a),Ok(b)) if a>b)
@@ -218,28 +219,56 @@ impl Release {
             request(&client, &self.sums.browser_download_url, true)?,
             |_| true,
         )?;
-        self.verify_manifest(&sums)?;
-        let bytes = self.exe.receive(
-            request(&client, &self.exe.browser_download_url, true)?,
+        let hash = executable_hash(&sums)?;
+        let archive = self.archive.receive(
+            request(&client, &self.archive.browser_download_url, true)?,
             progress,
         )?;
-        ensure!(is_windows_x64(&bytes), "updateInvalid");
+        let bytes = unpack_program(&archive, hash)?;
         Ok(Download {
             bytes,
-            hash: self.exe.hash().to_owned(),
+            hash: hash.to_owned(),
             version: self.version.clone(),
         })
     }
-    fn verify_manifest(&self, data: &[u8]) -> Result<()> {
-        let line = std::str::from_utf8(data)
-            .context("updateInvalid")?
-            .trim_end_matches(['\r', '\n']);
-        ensure!(
-            line == format!("{}  {EXE}", self.exe.hash()),
-            "updateInvalid"
-        );
-        Ok(())
-    }
+}
+
+fn executable_hash(data: &[u8]) -> Result<&str> {
+    let line = std::str::from_utf8(data)
+        .context("updateInvalid")?
+        .trim_end_matches(['\r', '\n']);
+    let (hash, name) = line.split_once("  ").context("updateInvalid")?;
+    ensure!(
+        name == EXE && hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()),
+        "updateInvalid"
+    );
+    Ok(hash)
+}
+
+// Read only the root executable into memory. No archive path is used to
+// write a file. The existing installer stages the verified bytes itself.
+fn unpack_program(data: &[u8], expected: &str) -> Result<Vec<u8>> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(data)).context("updateInvalid")?;
+    ensure!((1..=128).contains(&archive.len()), "updateInvalid");
+    let entry = archive.by_name(EXE).context("updateInvalid")?;
+    let size = entry.size();
+    ensure!(
+        entry.is_file()
+            && !entry.is_symlink()
+            && entry.name() == EXE
+            && (1..=MAX_EXE).contains(&size),
+        "updateInvalid"
+    );
+    let mut bytes = Vec::with_capacity(size as usize);
+    entry
+        .take(size + 1)
+        .read_to_end(&mut bytes)
+        .context("updateInvalid")?;
+    ensure!(
+        bytes.len() as u64 == size && digest(&bytes) == expected && is_windows_x64(&bytes),
+        "updateInvalid"
+    );
+    Ok(bytes)
 }
 
 impl Asset {

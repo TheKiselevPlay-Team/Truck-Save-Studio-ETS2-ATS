@@ -33,17 +33,17 @@ try {
     $body = @(
         "[**Скачать Truck Save Studio $version для Windows x64 · ZIP**]($download/truck-save-studio.zip)"
         ''
-        'Распакуйте архив и запустите truck-save-studio.exe. Всё нужное уже внутри. Отдельный EXE в списке файлов используется для встроенного обновления.'
+        'Распакуйте архив и запустите truck-save-studio.exe. Всё нужное уже внутри.'
         ''
-        'Extract the ZIP and run truck-save-studio.exe. The standalone EXE is for in-app updates.'
+        'Extract the ZIP and run truck-save-studio.exe.'
         ''
         $notes.Trim()
         ''
         '### Как обновить'
         ''
-        'В версии 0.5.0 и выше откройте «Обновления», нажмите «Скачать обновление», затем «Установить и перезапустить».'
+        'В версии 0.6.5 и выше откройте «Обновления», нажмите «Скачать обновление», затем «Установить и перезапустить».'
         ''
-        'Для перехода с версии 0.4.0 и более ранних версий закройте редактор и замените только EXE. Сохраните папки data и backups.'
+        'Для перехода с 0.6.4 и более ранних версий распакуйте ZIP, закройте редактор и замените только EXE. Сохраните папки data и backups.'
         ''
         "[Руководство](https://github.com/$repo/blob/$tag/docs/guide.ru.md) · [Контрольная сумма SHA-256]($download/SHA256SUMS.txt)"
         ''
@@ -67,11 +67,12 @@ try {
     }
     $tags = gh api --paginate "repos/$repo/tags?per_page=100" --jq '.[].name'
     if ($LASTEXITCODE -or $tags -contains $tag) { throw "Cannot safely create tag $tag" }
-    gh release create $tag $zip $exe $sumFile --repo $repo --target $commit --title "Truck Save Studio $version" --notes-file $notesFile --latest
+    gh release create $tag $zip $sumFile --repo $repo --target $commit --title "Truck Save Studio $version" --notes-file $notesFile --latest
     if ($LASTEXITCODE) { throw "Failed to publish $tag" }
     $published = gh api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
     if ($LASTEXITCODE -or $published.draft) { throw 'Release is not public' }
-    foreach ($asset in @($zip,$exe,$sumFile)) {
+    if ($published.assets.Count -ne 2) { throw 'Expected only the ZIP and checksum' }
+    foreach ($asset in @($zip,$sumFile)) {
         $name = Split-Path -Leaf $asset
         $remote = @($published.assets | Where-Object name -eq $name)
         $localDigest = 'sha256:' + (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()

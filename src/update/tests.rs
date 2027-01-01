@@ -9,7 +9,7 @@ fn metadata() -> Value {
         })
     };
     json!({"tag_name":"v100.0.0","draft":false,"prerelease":false,"body":"### Что нового\n- Новая версия\n### What's new\n- New release",
-        "assets":[file(EXE),file(SUMS)]})
+        "assets":[file(ZIP),file(SUMS)]})
 }
 #[test]
 fn stable_versions_are_compared_numerically() -> Result<()> {
@@ -49,7 +49,7 @@ fn only_project_assets_and_https_release_redirects() -> Result<()> {
         ("state", json!("missing")),
         (
             "browser_download_url",
-            json!("https://github.com/untrusted/truck-save-studio.exe"),
+            json!("https://github.com/untrusted/truck-save-studio.zip"),
         ),
     ] {
         let mut m = metadata();
@@ -75,23 +75,48 @@ fn only_project_assets_and_https_release_redirects() -> Result<()> {
 fn validates_size_manifest_bytes_and_cancellation() -> Result<()> {
     let release = Release::parse(&serde_json::to_vec(&metadata())?)?;
     let good = format!("{}  {EXE}\r\n", digest(b"exe"));
-    release.verify_manifest(good.as_bytes())?;
-    assert!(
-        release
-            .verify_manifest(format!("{}  {EXE}", digest(b"bad")).as_bytes())
-            .is_err()
-    );
-    assert!(
-        release
-            .verify_manifest(format!("{good}{good}").as_bytes())
-            .is_err()
-    );
-    assert_eq!(release.exe.receive(&b"exe"[..], |_| true)?, b"exe");
-    assert!(release.exe.receive(&b"exe"[..], |_| false).is_err());
+    assert_eq!(executable_hash(good.as_bytes())?, digest(b"exe"));
+    assert!(executable_hash(format!("{}  {ZIP}", digest(b"bad")).as_bytes()).is_err());
+    assert!(executable_hash(format!("short  {EXE}").as_bytes()).is_err());
+    assert!(executable_hash(format!("{good}{good}").as_bytes()).is_err());
+    assert_eq!(release.archive.receive(&b"exe"[..], |_| true)?, b"exe");
+    assert!(release.archive.receive(&b"exe"[..], |_| false).is_err());
     for bad in ["", "ex", "bad", "exe."] {
-        assert!(release.exe.receive(bad.as_bytes(), |_| true).is_err());
+        assert!(release.archive.receive(bad.as_bytes(), |_| true).is_err());
     }
     assert!(!is_windows_x64(b"not an exe"));
+    Ok(())
+}
+#[test]
+fn updates_read_only_the_verified_root_executable() -> Result<()> {
+    use std::io::{Cursor, Write};
+    let package = |path: &str, bytes: &[u8]| -> Result<Vec<u8>> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("docs/guide.md", options)?;
+        zip.write_all(b"test")?;
+        zip.start_file(path, options)?;
+        zip.write_all(bytes)?;
+        Ok(zip.finish()?.into_inner())
+    };
+    let mut image = vec![0u8; 128];
+    image[..2].copy_from_slice(b"MZ");
+    image[60] = 64;
+    image[64..70].copy_from_slice(b"PE\0\0\x64\x86");
+    image[88..90].copy_from_slice(b"\x0b\x02");
+    let hash = digest(&image);
+    let zip = package(EXE, &image)?;
+    assert_eq!(unpack_program(&zip, &hash)?, image);
+    assert!(unpack_program(&zip, &digest(b"other")).is_err());
+    assert!(unpack_program(&image, &hash).is_err());
+    assert!(unpack_program(&package(EXE, b"bad")?, &digest(b"bad")).is_err());
+    for key in [
+        "other.exe",
+        "../truck-save-studio.exe",
+        "bin/truck-save-studio.exe",
+    ] {
+        assert!(unpack_program(&package(key, &image)?, &hash).is_err());
+    }
     Ok(())
 }
 #[test]
