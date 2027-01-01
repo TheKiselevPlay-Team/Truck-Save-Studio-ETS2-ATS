@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.2 — 1 января 2027
+
+### Что нового
+- В «Грузовиках» и «Прицепах» поиск гаража по городу теперь расположен ниже выбора профиля и слота. Когда панели стоят рядом, поля поиска гаража и техники находятся на одной высоте.
+- В режиме «Новая техника» загрузите оба сохранения и выберите грузовик или прицеп у источника. Доступные гаражи появятся списком под полем поиска. Нажмите на город, чтобы выбрать гараж.
+- Повторный щелчок по выбранной технике снимает выбор, скрывает гаражи и очищает поиск города. При смене техники гараж нужно выбрать заново.
+
+### What's new
+- In Trucks and Trailers, garage search now sits below the profile and save selectors. When the panels are side by side, the garage and vehicle search fields line up.
+- In New vehicle, load both saves and select a source truck or trailer. Available garages appear in a list below the search field. Click a city to choose a garage.
+- Click the selected source vehicle again to deselect it, hide the garage list and clear the city search. Choose a garage again when switching vehicles.
+
 ## 0.9.1 — 1 января 2027
 
 ### Что нового

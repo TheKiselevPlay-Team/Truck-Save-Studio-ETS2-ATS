@@ -265,6 +265,76 @@ fn select_fleet_profile(app: &mut Studio, ctx: &Context, n: usize) -> Result<()>
 }
 
 #[test]
+fn garage_search_follows_donor_selection_in_both_fleets() -> Result<()> {
+    for page in [1, 2] {
+        let tmp = tempfile::tempdir()?;
+        let ctx = Context::default();
+        theme::apply(&ctx, page == 1, page == 2);
+        let mut app = tuning_studio(tmp.path(), &ctx)?;
+        app.i.page = page;
+        let file = app.scan.profiles[0].slots[0].path.join("game.sii");
+        let original = include_bytes!("../../tests/fixtures/empty_garage.sii");
+        std::fs::write(&file, original)?;
+        let name = leaf(&app.scan.profiles[1].path);
+        let vehicle = if page == 1 {
+            format!("demo · {name} · germany · Текущий · .a")
+        } else {
+            format!("box · {name} · test · .tr")
+        };
+        let visible = |app: &mut Studio, key: &str| {
+            let label = app.tr()(key);
+            ui_frame(app, &ctx, vec![])
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    Shape::Text(text) if text.galley.text() == label => {
+                        Some(text.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+        };
+        press(&mut app, &ctx, "pMode")?;
+        assert!(visible(&mut app, "pCity").is_none());
+        select_fleet_profile(&mut app, &ctx, 1)?;
+        press(&mut app, &ctx, "tLoad")?;
+        select_fleet_profile(&mut app, &ctx, 0)?;
+        press(&mut app, &ctx, "tLoadTarget")?;
+        assert!(visible(&mut app, "pCity").is_none());
+        press_caption(&mut app, &ctx, &vehicle)?;
+        let source = visible(&mut app, "search").unwrap();
+        let city = visible(&mut app, "pCity").unwrap();
+        assert!(
+            city.x > source.x && (city.y - source.y).abs() < 3.,
+            "{source:?} {city:?}"
+        );
+        assert!(city.y > visible(&mut app, "recipientSearch").unwrap().y);
+        type_in(&mut app, &ctx, "pCity", "berl")?;
+        let mut garage = app.garage_name("garage.berlin");
+        if page == 1 {
+            garage.push_str(" · Место 2");
+        }
+        press_caption(&mut app, &ctx, &garage)?;
+        assert!(visible(&mut app, "pPreview").is_some());
+        press_caption(&mut app, &ctx, &vehicle)?;
+        assert!(visible(&mut app, "pCity").is_none());
+        assert!(visible(&mut app, "pPreview").is_none());
+        press_caption(&mut app, &ctx, &vehicle)?;
+        assert!(visible(&mut app, "pCity").is_some());
+        assert!(visible(&mut app, "pPreview").is_none());
+        press_caption(&mut app, &ctx, &garage)?;
+        assert!(visible(&mut app, "pPreview").is_some());
+        type_in(&mut app, &ctx, "pCity", "no_match")?;
+        assert!(visible(&mut app, "searchEmpty").is_some());
+        assert!(visible(&mut app, "pPreview").is_none());
+        press(&mut app, &ctx, "tClose")?;
+        assert!(visible(&mut app, "pCity").is_none());
+        assert!(visible(&mut app, "searchEmpty").is_none());
+        assert_eq!(std::fs::read(file)?, original);
+    }
+    Ok(())
+}
+
+#[test]
 fn add_to_garage_from_empty_fleet_and_open_the_new_truck() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let ctx = Context::default();

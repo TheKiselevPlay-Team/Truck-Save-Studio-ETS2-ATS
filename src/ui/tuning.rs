@@ -77,37 +77,11 @@ fn search_field(ui: &mut Ui, t: &Tr, query: &mut String, hint: &str) -> bool {
             .clicked()
         {
             query.clear();
+            return true;
         }
         changed
     })
     .inner
-}
-
-fn matches_list<T>(ui: &mut Ui, t: &Tr, matches: &[(T, String)], reset: bool) -> Option<usize> {
-    if matches.is_empty() {
-        ui.weak(t("searchEmpty"));
-        return None;
-    }
-    let mut selected = None;
-    let mut list = ScrollArea::vertical().id_salt("matches");
-    if reset {
-        list = list.vertical_scroll_offset(0.);
-    }
-    list.max_height(155.)
-        .auto_shrink([false, true])
-        .show_list_rows(ui, 32., matches.len(), |ui, rows| {
-            for i in rows {
-                let text = &matches[i].1;
-                if ui
-                    .add_sized([ui.available_width(), 32.], Button::new(text).truncate())
-                    .on_hover_text(text)
-                    .clicked()
-                {
-                    selected = Some(i);
-                }
-            }
-        });
-    selected
 }
 
 fn vehicle_list(
@@ -117,12 +91,7 @@ fn vehicle_list(
     query: &mut String,
     selected: &str,
 ) -> Option<String> {
-    let mut choice = None;
-    ui.add(
-        TextEdit::singleline(query)
-            .desired_width(ui.available_width())
-            .hint_text(t("search")),
-    );
+    let changed = search_field(ui, t, query, "search");
     let q = query.trim().to_lowercase();
     let filtered = vehicles
         .iter()
@@ -135,36 +104,52 @@ fn vehicle_list(
         .collect::<Vec<_>>();
     if filtered.is_empty() {
         ui.weak(t("empty"));
-    } else {
-        ScrollArea::vertical()
-            .max_height(144.)
-            .auto_shrink([false, true])
-            .show_list_rows(ui, 44., filtered.len(), |ui, rows| {
-                for i in rows {
-                    let v = filtered[i];
-                    let text = [
-                        v.model.as_str(),
-                        truck_save_studio::operation::plates::display(&v.plate).as_str(),
-                        v.garage.as_str(),
-                        if v.current { t("current") } else { "" },
-                        v.id.as_str(),
-                    ]
-                    .into_iter()
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                    let response = ui.add_sized(
-                        [ui.available_width(), 44.],
-                        Button::new(text.as_str())
-                            .selected(v.id == selected)
-                            .truncate(),
-                    );
-                    if response.on_hover_text(text).clicked() {
-                        choice = Some(v.id.clone());
-                    }
-                }
-            });
+        return None;
     }
+    fleet_rows(ui, "vehicles", filtered.len(), changed, |i| {
+        let v = filtered[i];
+        let text = [
+            v.model.as_str(),
+            truck_save_studio::operation::plates::display(&v.plate).as_str(),
+            v.garage.as_str(),
+            if v.current { t("current") } else { "" },
+            v.id.as_str(),
+        ]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+        (text, v.id == selected)
+    })
+    .map(|i| filtered[i].id.clone())
+}
+
+fn fleet_rows(
+    ui: &mut Ui,
+    id: &str,
+    count: usize,
+    reset: bool,
+    row: impl Fn(usize) -> (String, bool),
+) -> Option<usize> {
+    let mut choice = None;
+    let mut list = ScrollArea::vertical().id_salt(id);
+    if reset {
+        list = list.vertical_scroll_offset(0.);
+    }
+    list.max_height(144.)
+        .auto_shrink([false, true])
+        .show_list_rows(ui, 44., count, |ui, rows| {
+            for i in rows {
+                let (text, selected) = row(i);
+                let response = ui.add_sized(
+                    [ui.available_width(), 44.],
+                    Button::new(text.as_str()).selected(selected).truncate(),
+                );
+                if response.on_hover_text(text).clicked() {
+                    choice = Some(i);
+                }
+            }
+        });
     choice
 }
 
@@ -192,9 +177,7 @@ impl Studio {
             self.target_card(ui);
         }
         ui.add_space(8.);
-        if !self.i.tuning.recipient_query.trim().is_empty()
-            || (!self.i.tuning.tuning_only && !self.i.tuning.garage_query.trim().is_empty())
-        {
+        if !self.i.tuning.recipient_query.trim().is_empty() {
             return;
         }
         if let Some(source) = self.i.tuning.donor.clone() {
@@ -268,10 +251,15 @@ impl Studio {
                 let picker = &mut self.i.tuning;
                 if let Some(id) =
                     vehicle_list(ui, &t, &vehicles, &mut picker.source_query, &picker.from)
-                    && id != picker.from
+                    && (id != picker.from || !picker.tuning_only)
                 {
-                    picker.from = id;
+                    if id == picker.from {
+                        picker.from.clear();
+                    } else {
+                        picker.from = id;
+                    }
                     picker.reset_target();
+                    picker.reset_garage();
                 }
             })
         });
@@ -280,6 +268,7 @@ impl Studio {
     pub(super) fn choose_target(&mut self, loc: Location) {
         if loc != (self.i.p, self.i.slot) {
             let mut picker = std::mem::take(&mut self.i.tuning);
+            picker.recipient_query.clear();
             picker.reset_target();
             picker.reset_garage();
             self.select_slot(loc.0, loc.1);
@@ -301,6 +290,8 @@ impl Studio {
         ui.push_id("target", |ui| {
             card(ui, |ui| {
                 ui.heading(t("tTarget"));
+                let loc = self.choose_slot(ui, self.i.p, self.i.slot);
+                self.choose_target(loc);
                 let query = &mut self.i.tuning.recipient_query;
                 let changed = search_field(ui, &t, query, "recipientSearch");
                 let q = query.trim().to_lowercase();
@@ -328,14 +319,16 @@ impl Studio {
                             }
                         }
                     }
-                    if let Some(i) = matches_list(ui, &t, &matches, changed) {
+                    if matches.is_empty() {
+                        ui.weak(t("searchEmpty"));
+                    } else if let Some(i) = fleet_rows(ui, "matches", matches.len(), changed, |i| {
+                        (matches[i].1.clone(), false)
+                    }) {
                         query.clear();
                         self.choose_target(matches[i].0);
                     }
                     return;
                 }
-                let loc = self.choose_slot(ui, self.i.p, self.i.slot);
-                self.choose_target(loc);
                 let Some(target) = self.save.clone() else {
                     if loc.1.is_some() && primary(ui, t("tLoadTarget")) {
                         self.load_target(ui.ctx());
@@ -359,7 +352,9 @@ impl Studio {
                     return;
                 }
                 if !self.i.tuning.tuning_only {
-                    self.garage_picker(ui, &target);
+                    if !self.i.tuning.from.is_empty() {
+                        self.garage_picker(ui, &target);
+                    }
                     return;
                 }
                 let picker = &mut self.i.tuning;
@@ -422,9 +417,11 @@ impl Studio {
                 t(if trailer { "pNoGarage" } else { "pNoSpace" }),
             );
         } else {
-            ui.strong(format!("{} · {}", t("pGarage"), spaces.len()));
-            let mut query = std::mem::take(&mut self.i.tuning.garage_query);
-            let changed = search_field(ui, &t, &mut query, "pCity");
+            let changed = search_field(ui, &t, &mut self.i.tuning.garage_query, "pCity");
+            let q = self.i.tuning.garage_query.trim().to_lowercase();
+            if changed && !q.is_empty() {
+                garage.clear();
+            }
             let title = |s: &purchase::Space| {
                 let city = self.garage_name(&s.garage);
                 if trailer {
@@ -433,35 +430,27 @@ impl Studio {
                     format!("{city} · {} {}", t("pSlot"), s.index + 1)
                 }
             };
-            let q = query.trim().to_lowercase();
-            if q.is_empty() {
-                ComboBox::from_id_salt("garage")
-                    .width(ui.available_width())
-                    .truncate()
-                    .selected_text(
-                        spaces
-                            .iter()
-                            .find(|x| x.garage == garage)
-                            .map(title)
-                            .unwrap_or_else(|| t("pChoose").into()),
-                    )
-                    .dropdown(ui, |ui| {
-                        for s in &spaces {
-                            ui.choice(&mut garage, s.garage.clone(), title(s));
-                        }
-                    });
-            } else {
-                let matches = spaces
-                    .iter()
-                    .map(|s| (&s.garage, title(s)))
-                    .filter(|(_, label)| label.to_lowercase().contains(&q))
-                    .collect::<Vec<_>>();
-                if let Some(i) = matches_list(ui, &t, &matches, changed) {
-                    garage = matches[i].0.clone();
-                    query.clear();
-                }
+            let filtered = spaces
+                .iter()
+                .filter(|s| q.is_empty() || title(s).to_lowercase().contains(&q))
+                .collect::<Vec<_>>();
+            if !garage.is_empty() && !filtered.iter().any(|s| s.garage == garage) {
+                garage.clear();
             }
-            self.i.tuning.garage_query = query;
+            if filtered.is_empty() {
+                ui.weak(t("searchEmpty"));
+            } else if let Some(i) = fleet_rows(ui, "garages", filtered.len(), changed, |i| {
+                let s = filtered[i];
+                (title(s), s.garage == garage)
+            }) {
+                garage.clone_from(&filtered[i].garage);
+            }
+            ui.weak(format!(
+                "{} · {} / {}",
+                t("pGarage"),
+                filtered.len(),
+                spaces.len()
+            ));
             self.i.tuning.garage = garage;
         }
         self.i.tuning.spaces = Some(spaces);
