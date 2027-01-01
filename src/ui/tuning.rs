@@ -11,7 +11,6 @@ pub(super) struct Picker {
     spaces: Option<Vec<purchase::Space>>,
     garage: String,
     garage_query: String,
-    recipient_query: String,
     location: Location,
     donor: Option<Arc<Save>>,
     from: String,
@@ -177,9 +176,6 @@ impl Studio {
             self.target_card(ui);
         }
         ui.add_space(8.);
-        if !self.i.tuning.recipient_query.trim().is_empty() {
-            return;
-        }
         if let Some(source) = self.i.tuning.donor.clone() {
             if let Some(target) = self.save.clone() {
                 if self.i.tuning.tuning_only {
@@ -268,7 +264,6 @@ impl Studio {
     pub(super) fn choose_target(&mut self, loc: Location) {
         if loc != (self.i.p, self.i.slot) {
             let mut picker = std::mem::take(&mut self.i.tuning);
-            picker.recipient_query.clear();
             picker.reset_target();
             picker.reset_garage();
             self.select_slot(loc.0, loc.1);
@@ -292,43 +287,6 @@ impl Studio {
                 ui.heading(t("tTarget"));
                 let loc = self.choose_slot(ui, self.i.p, self.i.slot);
                 self.choose_target(loc);
-                let query = &mut self.i.tuning.recipient_query;
-                let changed = search_field(ui, &t, query, "recipientSearch");
-                let q = query.trim().to_lowercase();
-                if !q.is_empty() {
-                    let mut matches = Vec::new();
-                    for (pi, profile) in self.scan.profiles.iter().enumerate() {
-                        if profile
-                            .path
-                            .parent()
-                            .is_some_and(|d| leaf(d).ends_with(".bak"))
-                        {
-                            continue;
-                        }
-                        let cloud = if profile.cloud { " · Steam Cloud" } else { "" };
-                        for (si, slot) in profile.slots.iter().enumerate() {
-                            let title = format!(
-                                "{}{cloud} / {} · {}",
-                                profile.name,
-                                leaf(&slot.path),
-                                slot.date
-                            );
-                            let key = title.to_lowercase();
-                            if q.split_whitespace().all(|word| key.contains(word)) {
-                                matches.push(((Some(pi), Some(si)), title));
-                            }
-                        }
-                    }
-                    if matches.is_empty() {
-                        ui.weak(t("searchEmpty"));
-                    } else if let Some(i) = fleet_rows(ui, "matches", matches.len(), changed, |i| {
-                        (matches[i].1.clone(), false)
-                    }) {
-                        query.clear();
-                        self.choose_target(matches[i].0);
-                    }
-                    return;
-                }
                 let Some(target) = self.save.clone() else {
                     if loc.1.is_some() && primary(ui, t("tLoadTarget")) {
                         self.load_target(ui.ctx());
@@ -417,6 +375,16 @@ impl Studio {
                 t(if trailer { "pNoGarage" } else { "pNoSpace" }),
             );
         } else {
+            // Keep the city and vehicle searches aligned across the two cards.
+            let heading_height =
+                ui.text_style_height(&TextStyle::Button) + 2. * ui.spacing().button_padding.y;
+            let (heading, _) = ui.allocate_exact_size(
+                vec2(
+                    ui.available_width(),
+                    heading_height.max(ui.spacing().interact_size.y),
+                ),
+                Sense::hover(),
+            );
             let changed = search_field(ui, &t, &mut self.i.tuning.garage_query, "pCity");
             let q = self.i.tuning.garage_query.trim().to_lowercase();
             if changed && !q.is_empty() {
@@ -445,12 +413,13 @@ impl Studio {
             }) {
                 garage.clone_from(&filtered[i].garage);
             }
-            ui.weak(format!(
-                "{} · {} / {}",
-                t("pGarage"),
-                filtered.len(),
-                spaces.len()
-            ));
+            ui.painter_at(heading).text(
+                heading.left_center(),
+                Align2::LEFT_CENTER,
+                format!("{} · {} / {}", t("pGarage"), filtered.len(), spaces.len()),
+                TextStyle::Body.resolve(ui.style()),
+                ui.visuals().text_color(),
+            );
             self.i.tuning.garage = garage;
         }
         self.i.tuning.spaces = Some(spaces);

@@ -2,6 +2,16 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.4 — 1 января 2027
+
+### Что нового
+- В «Грузовиках» и «Прицепах» с панели «Получатель» убрали поиск по профилю, слоту и дате. Профиль и сохранение выбираются в выпадающих списках.
+- В режиме «Новая техника» у получателя осталось одно поле поиска — по городу гаража. Над ним показано, сколько гаражей подходит под запрос.
+
+### What's new
+- Removed the profile, slot and date search from the Recipient panel in Trucks and Trailers. Use the drop-down lists to select the profile and save.
+- In New vehicle, the only search field in Recipient is garage search by city. The number of matching garages appears above it.
+
 ## 0.9.3 — 1 января 2027
 
 ### Что нового

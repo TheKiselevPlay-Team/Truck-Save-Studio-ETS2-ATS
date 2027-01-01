@@ -150,7 +150,7 @@ fn type_in(app: &mut Studio, ctx: &Context, hint: &str, text: &str) -> Result<()
 }
 
 #[test]
-fn recipient_search_selects_exact_slot_only_on_click() -> Result<()> {
+fn recipient_dropdowns_select_profile_and_slot_in_both_fleets() -> Result<()> {
     for page in [1, 2] {
         let tmp = tempfile::tempdir()?;
         let ctx = Context::default();
@@ -167,13 +167,13 @@ fn recipient_search_selects_exact_slot_only_on_click() -> Result<()> {
             format: p.slots[0].format,
             files: vec![],
         });
-        type_in(&mut app, &ctx, "recipientSearch", "СЕВ quick 2026")?;
-        assert_eq!((app.i.p, app.i.slot), (Some(0), Some(0)));
-        press_caption(
-            &mut app,
-            &ctx,
-            "Север · Steam Cloud / quicksave · 2026-12-31",
-        )?;
+        let first = app.scan.profiles[0].name.clone();
+        press_caption(&mut app, &ctx, &first)?;
+        press_label(&mut app, &ctx, "Север · Steam Cloud", true)?;
+        assert_eq!((app.i.p, app.i.slot), (Some(2), None));
+        let pick_slot = app.tr()("pickSlot");
+        press_label(&mut app, &ctx, pick_slot, true)?;
+        press_label(&mut app, &ctx, "quicksave   ·   2026-12-31", true)?;
         assert_eq!((app.i.p, app.i.slot), (Some(2), Some(1)));
         assert!(app.save.is_none());
     }
@@ -307,7 +307,10 @@ fn garage_search_follows_donor_selection_in_both_fleets() -> Result<()> {
             city.x > source.x && (city.y - source.y).abs() < 3.,
             "{source:?} {city:?}"
         );
-        assert!(city.y > visible(&mut app, "recipientSearch").unwrap().y);
+        let output = ui_frame(&mut app, &ctx, vec![]);
+        assert!(!output.shapes.iter().any(|s| matches!(&s.shape,
+            Shape::Text(text) if text.galley.text() == "Поиск по профилю, слоту или дате"
+        )));
         type_in(&mut app, &ctx, "pCity", "berl")?;
         let mut garage = app.garage_name("garage.berlin");
         if page == 1 {
