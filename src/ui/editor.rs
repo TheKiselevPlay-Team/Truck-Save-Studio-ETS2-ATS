@@ -126,13 +126,13 @@ impl Studio {
                         .map(title)
                         .unwrap_or_else(|| t("pickProfile").into()),
                 )
-                .show_ui(ui, |ui| {
+                .dropdown(ui, |ui| {
                     for (n, p) in self.scan.profiles.iter().enumerate() {
                         if p.path.parent().is_some_and(|d| leaf(d).ends_with(".bak")) {
                             continue;
                         }
                         if ui
-                            .selectable_value(&mut profile, Some(n), title(p))
+                            .choice(&mut profile, Some(n), title(p))
                             .on_hover_text(p.path.display().to_string())
                             .changed()
                         {
@@ -158,9 +158,9 @@ impl Studio {
                                 .into()
                             }),
                     )
-                    .show_ui(ui, |ui| {
+                    .dropdown(ui, |ui| {
                         for (n, s) in slots.iter().enumerate() {
-                            ui.selectable_value(&mut slot, Some(n), desc(s))
+                            ui.choice(&mut slot, Some(n), desc(s))
                                 .on_hover_text(s.path.display().to_string());
                         }
                     });
@@ -470,10 +470,10 @@ impl Studio {
                                 .find(|(p, _)| Some(*p) == map.donor.as_ref())
                                 .map_or(t("keepRoads"), |(_, title)| title.as_str()),
                         )
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut map.donor, None, t("keepRoads"));
+                        .dropdown(ui, |ui| {
+                            ui.choice(&mut map.donor, None, t("keepRoads"));
                             for (p, title) in options {
-                                ui.selectable_value(&mut map.donor, Some(p.clone()), title)
+                                ui.choice(&mut map.donor, Some(p.clone()), title)
                                     .on_hover_text(p.display().to_string());
                             }
                         });

@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.1 — 1 января 2027
+
+### Что нового
+- Щелчок над или под ползунком теперь прокручивает список на страницу. Выпадающий список остаётся открытым при прокрутке и закрывается при выборе пункта или щелчке снаружи.
+- На полосах прокрутки во всех разделах появились стрелки для пошаговой прокрутки. В просмотре SII есть также стрелки влево и вправо.
+- В «Грузовиках» и «Прицепах» на панели «Получатель» можно искать по имени профиля, слоту и дате. Чтобы выбрать профиль и слот, нажмите на результат. Поиск гаража по городу теперь виден на панели.
+
+### What's new
+- Click above or below the scrollbar thumb to move one page. Drop-down lists stay open while scrolling and close when you select an item or click outside.
+- Scrollbars across the app now have arrows for small steps. The SII viewer also has left and right arrows for long lines.
+- In Trucks and Trailers, search the Recipient panel by profile name, save slot and date. Select a result to choose the profile and slot together. Garage search by city is now visible on the panel.
+
 ## 0.9.0 — 1 января 2027
 
 ### Что нового

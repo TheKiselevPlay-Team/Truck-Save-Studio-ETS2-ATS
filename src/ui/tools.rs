@@ -131,41 +131,44 @@ impl Studio {
                 })
                 .collect::<Vec<_>>();
             rows.sort_by(|a, b| a.0.cmp(&b.0));
-            TableBuilder::new(ui)
-                .striped(true)
-                .max_scroll_height(250.)
-                .column(Column::remainder().clip(true))
-                .column(Column::remainder().clip(true))
-                .column(Column::auto())
-                .header(28., |mut row| {
-                    for k in ["city", "country", "base"] {
-                        row.col(|ui| {
-                            ui.strong(t(k));
-                        });
-                    }
-                })
-                .body(|body| {
-                    body.rows(28., rows.len(), |mut row| {
-                        let (_, id, count, title, country) = &rows[row.index()];
-                        row.col(|ui| {
-                            if ui
-                                .selectable_label(self.i.city == **id, title)
-                                .on_hover_text(format!("{title} · {id}"))
-                                .clicked()
-                            {
-                                self.i.city = (*id).clone();
-                                self.i.translation.clear()
-                            }
-                        });
-                        row.col(|ui| {
-                            ui.add(Label::new(country).truncate())
-                                .on_hover_text(country);
-                        });
-                        row.col(|ui| {
-                            ui.label(count.to_string());
-                        });
+            scroll::with_bars(ui, false, |ui| {
+                TableBuilder::new(ui)
+                    .scroll_bar_visibility(scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .striped(true)
+                    .max_scroll_height(250.)
+                    .column(Column::remainder().clip(true))
+                    .column(Column::remainder().clip(true))
+                    .column(Column::auto())
+                    .header(28., |mut row| {
+                        for k in ["city", "country", "base"] {
+                            row.col(|ui| {
+                                ui.strong(t(k));
+                            });
+                        }
                     })
-                });
+                    .body(|body| {
+                        body.rows(28., rows.len(), |mut row| {
+                            let (_, id, count, title, country) = &rows[row.index()];
+                            row.col(|ui| {
+                                if ui
+                                    .selectable_label(self.i.city == **id, title)
+                                    .on_hover_text(format!("{title} · {id}"))
+                                    .clicked()
+                                {
+                                    self.i.city = (*id).clone();
+                                    self.i.translation.clear()
+                                }
+                            });
+                            row.col(|ui| {
+                                ui.add(Label::new(country).truncate())
+                                    .on_hover_text(country);
+                            });
+                            row.col(|ui| {
+                                ui.label(count.to_string());
+                            });
+                        })
+                    })
+            });
             if let Some(bases) = w.cities.get(&self.i.city) {
                 let id = self.i.city.clone();
                 let (name, approximate) = self.display_city(&id);
@@ -215,7 +218,7 @@ impl Studio {
                 ScrollArea::vertical()
                     .id_salt("garages")
                     .max_height(225.)
-                    .show_rows(ui, 24., w.garages.len(), |ui, range| {
+                    .show_list_rows(ui, 24., w.garages.len(), |ui, range| {
                         for i in range {
                             if let Some((id, status)) = w.garages[i].split_once(" • status ") {
                                 let city = id
@@ -304,12 +307,12 @@ impl Studio {
         }
         ComboBox::from_id_salt("city_country_override")
             .selected_text(old.map_or(t("geoAuto"), |c| c.label(ru)))
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut choice, None, t("geoAuto"));
+            .dropdown(ui, |ui| {
+                ui.choice(&mut choice, None, t("geoAuto"));
                 let mut countries = geography::COUNTRIES.clone();
                 countries.sort_by_key(|c| c.label(ru));
                 for c in countries {
-                    ui.selectable_value(&mut choice, Some(c), c.label(ru));
+                    ui.choice(&mut choice, Some(c), c.label(ru));
                 }
             });
         if old != choice {
@@ -525,15 +528,11 @@ impl Studio {
                             } else {
                                 self.country_name(&t, &country)
                             })
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut country, String::new(), t("all"));
+                            .dropdown(ui, |ui| {
+                                ui.choice(&mut country, String::new(), t("all"));
                                 for id in countries {
-                                    ui.selectable_value(
-                                        &mut country,
-                                        id.clone(),
-                                        self.country_name(&t, &id),
-                                    )
-                                    .on_hover_text(id);
+                                    ui.choice(&mut country, id.clone(), self.country_name(&t, &id))
+                                        .on_hover_text(id);
                                 }
                             });
                     }
@@ -549,8 +548,8 @@ impl Studio {
                         } else {
                             self.city_name(&city)
                         })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut city, String::new(), "—");
+                        .dropdown(ui, |ui| {
+                            ui.choice(&mut city, String::new(), "—");
                             for (id, sites) in &w.cities {
                                 if !sites.is_empty()
                                     && (country.is_empty()
@@ -558,7 +557,7 @@ impl Studio {
                                             .definition(id)
                                             .is_some_and(|d| d.country == country))
                                 {
-                                    ui.selectable_value(&mut city, id.clone(), self.city_name(id));
+                                    ui.choice(&mut city, id.clone(), self.city_name(id));
                                 }
                             }
                         });
@@ -643,7 +642,7 @@ impl Studio {
             ui.weak(t("only"));
             if !self.i.market {
                 label(ui, t("offers"), matches.len());
-                ScrollArea::vertical().max_height(240.).show_rows(
+                ScrollArea::vertical().max_height(240.).show_list_rows(
                     ui,
                     28.,
                     matches.len(),
@@ -836,7 +835,7 @@ impl Studio {
                     ScrollArea::vertical()
                         .id_salt("archiveWarnings")
                         .max_height(225.)
-                        .show_rows(ui, 24., c.diagnostics.len(), |ui, range| {
+                        .show_list_rows(ui, 24., c.diagnostics.len(), |ui, range| {
                             for i in range {
                                 let raw = &c.diagnostics[i];
                                 ui.add(
@@ -953,7 +952,7 @@ fn list(ui: &mut Ui, title: &str, values: &[String]) {
         ScrollArea::vertical()
             .id_salt(title)
             .max_height(225.)
-            .show_rows(ui, 24., values.len(), |ui, range| {
+            .show_list_rows(ui, 24., values.len(), |ui, range| {
                 for i in range {
                     ui.add(Label::new(format!("{}    {}", i + 1, values[i])).truncate())
                         .on_hover_text(&values[i]);

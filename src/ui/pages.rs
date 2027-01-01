@@ -26,7 +26,7 @@ impl Studio {
                 .id_salt("profiles")
                 .max_height((ui.ctx().screen_rect().height() - 500.).clamp(145., 340.))
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_list(ui, |ui| {
                     if self.scan.profiles.is_empty() {
                         ui.weak(t("empty"));
                     }
@@ -102,7 +102,7 @@ impl Studio {
                 .id_salt(("slots", self.i.p))
                 .max_height((ui.ctx().screen_rect().height() - 500.).clamp(145., 340.))
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show_list(ui, |ui| {
                     if p.slots.is_empty() {
                         ui.weak(t("empty"));
                     }
@@ -280,7 +280,7 @@ impl Studio {
                 } else {
                     520.
                 })
-                .show_rows(ui, 56., vs.len(), |ui, rows| {
+                .show_list_rows(ui, 56., vs.len(), |ui, rows| {
                     for i in rows {
                         let v = vs[i];
                         let title = format!(
@@ -398,9 +398,9 @@ impl Studio {
                         .map(|x| leaf(&x.path))
                         .unwrap_or_default(),
                 )
-                .show_ui(ui, |ui| {
+                .dropdown(ui, |ui| {
                     for (i, v) in slots.iter().enumerate() {
-                        ui.selectable_value(&mut self.i.compare_index, i, leaf(&v.path));
+                        ui.choice(&mut self.i.compare_index, i, leaf(&v.path));
                     }
                 });
             if ui.button(t("compare")).clicked()
@@ -470,10 +470,10 @@ pub(super) fn combo(
         } else {
             current.as_str()
         })
-        .show_ui(ui, |ui| {
-            ui.selectable_value(current, String::new(), "—");
+        .dropdown(ui, |ui| {
+            ui.choice(current, String::new(), "—");
             for s in items {
-                ui.selectable_value(current, s.clone(), s);
+                ui.choice(current, s.clone(), s);
             }
         });
 }

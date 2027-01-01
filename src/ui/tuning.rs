@@ -11,6 +11,7 @@ pub(super) struct Picker {
     spaces: Option<Vec<purchase::Space>>,
     garage: String,
     garage_query: String,
+    recipient_query: String,
     location: Location,
     donor: Option<Arc<Save>>,
     from: String,
@@ -59,6 +60,56 @@ impl Picker {
     }
 }
 
+fn search_field(ui: &mut Ui, t: &Tr, query: &mut String, hint: &str) -> bool {
+    ui.horizontal(|ui| {
+        let width = (ui.available_width() - ui.spacing().item_spacing.x - 46.).max(64.);
+        let changed = ui
+            .add(
+                TextEdit::singleline(query)
+                    .id_salt(hint)
+                    .desired_width(width)
+                    .hint_text(t(hint)),
+            )
+            .changed();
+        if ui
+            .add_enabled(!query.is_empty(), Button::new("×"))
+            .on_hover_text(t("clear"))
+            .clicked()
+        {
+            query.clear();
+        }
+        changed
+    })
+    .inner
+}
+
+fn matches_list<T>(ui: &mut Ui, t: &Tr, matches: &[(T, String)], reset: bool) -> Option<usize> {
+    if matches.is_empty() {
+        ui.weak(t("searchEmpty"));
+        return None;
+    }
+    let mut selected = None;
+    let mut list = ScrollArea::vertical().id_salt("matches");
+    if reset {
+        list = list.vertical_scroll_offset(0.);
+    }
+    list.max_height(155.)
+        .auto_shrink([false, true])
+        .show_list_rows(ui, 32., matches.len(), |ui, rows| {
+            for i in rows {
+                let text = &matches[i].1;
+                if ui
+                    .add_sized([ui.available_width(), 32.], Button::new(text).truncate())
+                    .on_hover_text(text)
+                    .clicked()
+                {
+                    selected = Some(i);
+                }
+            }
+        });
+    selected
+}
+
 fn vehicle_list(
     ui: &mut Ui,
     t: &Tr,
@@ -88,7 +139,7 @@ fn vehicle_list(
         ScrollArea::vertical()
             .max_height(144.)
             .auto_shrink([false, true])
-            .show_rows(ui, 44., filtered.len(), |ui, rows| {
+            .show_list_rows(ui, 44., filtered.len(), |ui, rows| {
                 for i in rows {
                     let v = filtered[i];
                     let text = [
@@ -141,6 +192,11 @@ impl Studio {
             self.target_card(ui);
         }
         ui.add_space(8.);
+        if !self.i.tuning.recipient_query.trim().is_empty()
+            || (!self.i.tuning.tuning_only && !self.i.tuning.garage_query.trim().is_empty())
+        {
+            return;
+        }
         if let Some(source) = self.i.tuning.donor.clone() {
             if let Some(target) = self.save.clone() {
                 if self.i.tuning.tuning_only {
@@ -245,6 +301,39 @@ impl Studio {
         ui.push_id("target", |ui| {
             card(ui, |ui| {
                 ui.heading(t("tTarget"));
+                let query = &mut self.i.tuning.recipient_query;
+                let changed = search_field(ui, &t, query, "recipientSearch");
+                let q = query.trim().to_lowercase();
+                if !q.is_empty() {
+                    let mut matches = Vec::new();
+                    for (pi, profile) in self.scan.profiles.iter().enumerate() {
+                        if profile
+                            .path
+                            .parent()
+                            .is_some_and(|d| leaf(d).ends_with(".bak"))
+                        {
+                            continue;
+                        }
+                        let cloud = if profile.cloud { " · Steam Cloud" } else { "" };
+                        for (si, slot) in profile.slots.iter().enumerate() {
+                            let title = format!(
+                                "{}{cloud} / {} · {}",
+                                profile.name,
+                                leaf(&slot.path),
+                                slot.date
+                            );
+                            let key = title.to_lowercase();
+                            if q.split_whitespace().all(|word| key.contains(word)) {
+                                matches.push(((Some(pi), Some(si)), title));
+                            }
+                        }
+                    }
+                    if let Some(i) = matches_list(ui, &t, &matches, changed) {
+                        query.clear();
+                        self.choose_target(matches[i].0);
+                    }
+                    return;
+                }
                 let loc = self.choose_slot(ui, self.i.p, self.i.slot);
                 self.choose_target(loc);
                 let Some(target) = self.save.clone() else {
@@ -335,6 +424,7 @@ impl Studio {
         } else {
             ui.strong(format!("{} · {}", t("pGarage"), spaces.len()));
             let mut query = std::mem::take(&mut self.i.tuning.garage_query);
+            let changed = search_field(ui, &t, &mut query, "pCity");
             let title = |s: &purchase::Space| {
                 let city = self.garage_name(&s.garage);
                 if trailer {
@@ -343,26 +433,34 @@ impl Studio {
                     format!("{city} · {} {}", t("pSlot"), s.index + 1)
                 }
             };
-            ComboBox::from_id_salt("garage")
-                .width(ui.available_width())
-                .truncate()
-                .selected_text(
-                    spaces
-                        .iter()
-                        .find(|x| x.garage == garage)
-                        .map(title)
-                        .unwrap_or_else(|| t("pChoose").into()),
-                )
-                .show_ui(ui, |ui| {
-                    ui.add(TextEdit::singleline(&mut query).hint_text(t("pCity")));
-                    let q = query.trim().to_lowercase();
-                    for s in &spaces {
-                        let label = title(s);
-                        if q.is_empty() || label.to_lowercase().contains(&q) {
-                            ui.selectable_value(&mut garage, s.garage.clone(), label);
+            let q = query.trim().to_lowercase();
+            if q.is_empty() {
+                ComboBox::from_id_salt("garage")
+                    .width(ui.available_width())
+                    .truncate()
+                    .selected_text(
+                        spaces
+                            .iter()
+                            .find(|x| x.garage == garage)
+                            .map(title)
+                            .unwrap_or_else(|| t("pChoose").into()),
+                    )
+                    .dropdown(ui, |ui| {
+                        for s in &spaces {
+                            ui.choice(&mut garage, s.garage.clone(), title(s));
                         }
-                    }
-                });
+                    });
+            } else {
+                let matches = spaces
+                    .iter()
+                    .map(|s| (&s.garage, title(s)))
+                    .filter(|(_, label)| label.to_lowercase().contains(&q))
+                    .collect::<Vec<_>>();
+                if let Some(i) = matches_list(ui, &t, &matches, changed) {
+                    garage = matches[i].0.clone();
+                    query.clear();
+                }
+            }
             self.i.tuning.garage_query = query;
             self.i.tuning.garage = garage;
         }

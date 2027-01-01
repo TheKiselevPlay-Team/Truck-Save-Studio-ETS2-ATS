@@ -86,6 +86,8 @@
   "pSlot": "Slot",
   "pChoose": "Choose a garage",
   "pCity": "Search by city",
+  "recipientSearch": "Search by profile, slot or date",
+  "searchEmpty": "No matches",
   "pModel": "New vehicle",
   "pNoGarage": "The recipient has no suitable owned garage.",
   "pNoSpace": "No slot is free of both a truck and a driver. Free a slot or expand a garage in the game.",

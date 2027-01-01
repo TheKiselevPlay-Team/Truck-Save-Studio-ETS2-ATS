@@ -104,19 +104,20 @@ fn press(app: &mut Studio, ctx: &Context, key: &str) -> Result<()> {
 fn press_caption(app: &mut Studio, ctx: &Context, caption: &str) -> Result<()> {
     press_label(app, ctx, caption, false)
 }
+fn ui_frame(app: &mut Studio, ctx: &Context, events: Vec<Event>) -> FullOutput {
+    ctx.run(
+        RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1150., 900.))),
+            events,
+            ..Default::default()
+        },
+        |ctx| {
+            CentralPanel::default().show(ctx, |ui| app.body(ui));
+        },
+    )
+}
 fn press_label(app: &mut Studio, ctx: &Context, caption: &str, popup: bool) -> Result<()> {
-    let mut frame = |events| {
-        ctx.run(
-            RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1150., 900.))),
-                events,
-                ..Default::default()
-            },
-            |ctx| {
-                CentralPanel::default().show(ctx, |ui| app.body(ui));
-            },
-        )
-    };
+    let mut frame = |events| ui_frame(app, ctx, events);
     let output = frame(vec![]);
     let mut matches = output.shapes.iter().filter_map(|s| match &s.shape {
         Shape::Text(v) if v.galley.text() == caption => Some(v.visual_bounding_rect().center()),
@@ -140,6 +141,43 @@ fn press_label(app: &mut Studio, ctx: &Context, caption: &str, popup: bool) -> R
         ]);
     }
     settle(app, ctx)
+}
+
+fn type_in(app: &mut Studio, ctx: &Context, hint: &str, text: &str) -> Result<()> {
+    press(app, ctx, hint)?;
+    ui_frame(app, ctx, vec![Event::Text(text.into())]);
+    Ok(())
+}
+
+#[test]
+fn recipient_search_selects_exact_slot_only_on_click() -> Result<()> {
+    for page in [1, 2] {
+        let tmp = tempfile::tempdir()?;
+        let ctx = Context::default();
+        let mut app = tuning_studio(tmp.path(), &ctx)?;
+        app.i.page = page;
+        app.i.tuning.tuning_only = page == 2;
+        app.choose_target((Some(0), Some(0)));
+        let p = &mut app.scan.profiles[2];
+        p.name = "Север".into();
+        p.cloud = true;
+        p.slots.push(detector::Slot {
+            path: p.path.join("save/quicksave"),
+            date: "2026-12-31".into(),
+            format: p.slots[0].format,
+            files: vec![],
+        });
+        type_in(&mut app, &ctx, "recipientSearch", "СЕВ quick 2026")?;
+        assert_eq!((app.i.p, app.i.slot), (Some(0), Some(0)));
+        press_caption(
+            &mut app,
+            &ctx,
+            "Север · Steam Cloud / quicksave · 2026-12-31",
+        )?;
+        assert_eq!((app.i.p, app.i.slot), (Some(2), Some(1)));
+        assert!(app.save.is_none());
+    }
+    Ok(())
 }
 
 #[test]
@@ -247,7 +285,7 @@ fn add_to_garage_from_empty_fleet_and_open_the_new_truck() -> Result<()> {
     select_fleet_profile(&mut app, &ctx, 0)?;
     press(&mut app, &ctx, "tLoadTarget")?;
     let garage = app.garage_name("garage.berlin");
-    press(&mut app, &ctx, "pChoose")?;
+    type_in(&mut app, &ctx, "pCity", "БЕРЛ")?;
     press_label(&mut app, &ctx, &format!("{garage} · Место 2"), true)?;
     press(&mut app, &ctx, "pPreview")?;
     let plan = app

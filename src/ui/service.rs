@@ -201,9 +201,9 @@ fn plate_editor(ui: &mut Ui, t: &Tr, p: &mut Plate, s: &Save, trailer: bool, ru:
         .width(ui.available_width())
         .truncate()
         .selected_text(title(&id))
-        .show_ui(ui, |ui| {
+        .dropdown(ui, |ui| {
             for style in plates::catalog(game) {
-                ui.selectable_value(&mut id, style.id.into(), title(style.id));
+                ui.choice(&mut id, style.id.into(), title(style.id));
             }
             for country in s
                 .vehicles
@@ -212,7 +212,7 @@ fn plate_editor(ui: &mut Ui, t: &Tr, p: &mut Plate, s: &Save, trailer: bool, ru:
                 .filter(|c| plates::style(game, c).is_none())
                 .collect::<std::collections::BTreeSet<_>>()
             {
-                ui.selectable_value(&mut id, country.to_owned(), title(country));
+                ui.choice(&mut id, country.to_owned(), title(country));
             }
         });
     if id != p.country {
@@ -290,10 +290,10 @@ fn plate_editor(ui: &mut Ui, t: &Tr, p: &mut Plate, s: &Save, trailer: bool, ru:
         };
         ComboBox::from_label(t("lpFlag"))
             .selected_text(name(&p.flag))
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut p.flag, String::new(), name(""));
+            .dropdown(ui, |ui| {
+                ui.choice(&mut p.flag, String::new(), name(""));
                 for (code, _, _) in plates::FLAGS {
-                    ui.selectable_value(&mut p.flag, code.to_string(), name(code));
+                    ui.choice(&mut p.flag, code.to_string(), name(code));
                 }
             });
     } else {

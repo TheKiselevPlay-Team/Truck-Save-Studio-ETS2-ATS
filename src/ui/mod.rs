@@ -2,6 +2,8 @@ mod editor;
 mod external;
 mod locale;
 mod pages;
+mod scroll;
+use scroll::{Choice, Dropdown, List};
 mod service;
 mod viewer;
 use locale::{feedback, field, property, skipped};
@@ -405,7 +407,7 @@ impl Studio {
                 let mut btn = t("backup").to_owned();
                 ScrollArea::vertical()
                     .max_height(ctx.screen_rect().height() * 0.55)
-                    .show(ui, |ui| {
+                    .show_list(ui, |ui| {
                         match &p {
                             Pending::Edit(plan) => {
                                 btn = match plan.operation_name.as_str() {
@@ -570,7 +572,7 @@ impl Studio {
                 ui.heading(t("report"));
                 ScrollArea::vertical()
                     .max_height(ctx.screen_rect().height() * 0.6)
-                    .show(ui, |ui| {
+                    .show_list(ui, |ui| {
                         if let Ok(report) = serde_json::from_str::<serde_json::Value>(&self.report)
                         {
                             if let Some(backup) = report["backup"].as_str() {
@@ -654,7 +656,7 @@ impl Studio {
                     }
                 });
                 ui.add_space(12.);
-                ScrollArea::vertical().show(ui, |ui| {
+                ScrollArea::vertical().show_list(ui, |ui| {
                     for i in [0, 10, 1, 2, 3, 4, 5, 6, 7, 8, updates::PAGE, 9] {
                         let key = PAGES[i];
                         if i == 0 || i == 6 {
@@ -919,7 +921,7 @@ impl eframe::App for Studio {
                 ScrollArea::vertical()
                     .id_salt(self.i.page)
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                    .show_list(ui, |ui| {
                         self.body(ui);
                     });
             });

@@ -476,23 +476,26 @@ impl Studio {
                 );
                 self.reader.jump = false;
             }
-            area.show_rows(ui, h, (total - start).min(5000), |ui, rows| {
-                for n in rows {
-                    let i = n + start;
-                    let line = preview.row(i);
-                    let sample = line.get(..line.floor_char_boundary(4096)).unwrap_or(line);
-                    let mut content = RichText::new(format!(
-                        "{:>7}   {}{}",
-                        i + 1,
-                        sample,
-                        if line.len() > sample.len() { "…" } else { "" }
-                    ))
-                    .monospace();
-                    if i + 1 == self.reader.line {
-                        content = content.color(accent(ui))
-                    }
-                    ui.add(Label::new(content).extend());
-                }
+            scroll::with_bars(ui, true, |ui| {
+                area.scroll_bar_visibility(scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show_rows(ui, h, (total - start).min(5000), |ui, rows| {
+                        for n in rows {
+                            let i = n + start;
+                            let line = preview.row(i);
+                            let sample = line.get(..line.floor_char_boundary(4096)).unwrap_or(line);
+                            let mut content = RichText::new(format!(
+                                "{:>7}   {}{}",
+                                i + 1,
+                                sample,
+                                if line.len() > sample.len() { "…" } else { "" }
+                            ))
+                            .monospace();
+                            if i + 1 == self.reader.line {
+                                content = content.color(accent(ui))
+                            }
+                            ui.add(Label::new(content).extend());
+                        }
+                    })
             });
             if total > 5000 {
                 ui.horizontal(|ui| {
