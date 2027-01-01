@@ -32,6 +32,38 @@ fn catalog_round_trip_for_both_vehicle_types() -> Result<()> {
 }
 
 #[test]
+fn russian_region_round_trip_is_independent_of_number_length() -> Result<()> {
+    let game = Game::Ets2;
+    for (trailer, text, region) in [
+        (false, "A123BC", "01"),
+        (true, "AB1234", "197"),
+        (false, "TKP", "77"),
+        (false, "A 123-BC", "50"),
+        (true, "AB-1234", "52"),
+        (true, "TEST-2027", "007"),
+    ] {
+        let mut p = Plate::free("russia", text);
+        p.region = region.into();
+        let raw = p.encode(game, trailer, false)?;
+        assert!(raw.contains(&format!("<sup>{region}</sup>")));
+        let mut read = Plate::read(game, trailer, raw.trim_matches('"'));
+        assert_eq!(read.text, text);
+        assert_eq!(read.region, region);
+        assert_eq!(read.encode(game, trailer, false)?, raw);
+        read.region = "99".into();
+        let updated = read.encode(game, trailer, false)?;
+        assert_eq!(updated, raw.replace(&format!(">{region}<"), ">99<"));
+    }
+    let mut p = Plate::free("russia", "BERLIN");
+    assert_eq!(p.encode(game, false, false)?, "\"BERLIN|russia\"");
+    for bad in ["7", "12A", "1234", "<ret>"] {
+        p.region = bad.into();
+        assert!(p.encode(game, false, false).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn masks_and_region_validation() -> Result<()> {
     let game = Game::Ets2;
     let mut p = Plate::with_country(game, "russia");

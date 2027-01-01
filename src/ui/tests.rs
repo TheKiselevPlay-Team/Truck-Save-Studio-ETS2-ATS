@@ -374,6 +374,88 @@ fn add_to_garage_from_empty_fleet_and_open_the_new_truck() -> Result<()> {
     Ok(())
 }
 #[test]
+fn russian_plate_region_is_editable_below_the_flag_in_both_fleets() -> Result<()> {
+    for (page, hint, input, region) in [
+        (1, "A123BC", "А123ВС", "01"),
+        (2, "AB1234", "АВ1234", "777"),
+    ] {
+        let tmp = tempfile::tempdir()?;
+        let ctx = Context::default();
+        theme::apply(&ctx, page == 1, page == 2);
+        let mut app = tuning_studio(tmp.path(), &ctx)?;
+        app.i.page = page;
+        app.c.language = if page == 1 { "ru" } else { "en" }.into();
+        press(&mut app, &ctx, "license_plate")?;
+        select_fleet_profile(&mut app, &ctx, 0)?;
+        press(&mut app, &ctx, "serviceLoad")?;
+        ui_frame(&mut app, &ctx, vec![]);
+        app.i.plate =
+            truck_save_studio::operation::plates::Plate::with_country(Game::Ets2, "russia");
+        let out = ui_frame(&mut app, &ctx, vec![]);
+        let red = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Rect(r) if r.fill == Color32::from_rgb(0xd5, 0x2b, 0x1e) => Some(r.rect),
+                _ => None,
+            })
+            .expect("red stripe");
+        let field = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == "77" => Some(t.visual_bounding_rect()),
+                _ => None,
+            })
+            .expect("region field");
+        assert!(
+            red.bottom() < field.top() && (red.center().x - field.center().x).abs() < 3.,
+            "{red:?} {field:?}"
+        );
+        press_caption(&mut app, &ctx, hint)?;
+        ui_frame(&mut app, &ctx, vec![Event::Text(input.into())]);
+        assert_eq!(app.i.plate.text, hint);
+        press_caption(&mut app, &ctx, "77")?;
+        ui_frame(&mut app, &ctx, vec![Event::Text(region.into())]);
+        assert_eq!(app.i.plate.region, region);
+        assert_eq!(app.i.plate.text, hint);
+        press(&mut app, &ctx, "lpSave")?;
+        let plan = app.pending.take().expect("registration preview");
+        app.confirm(&ctx, plan);
+        settle(&mut app, &ctx)?;
+        assert_eq!(app.i.plate.text, hint);
+        assert_eq!(app.i.plate.region, region);
+        assert_eq!(app.backups.len(), 1);
+        app.show_report = false;
+        press(&mut app, &ctx, "lpCustom")?;
+        press_caption(&mut app, &ctx, region)?;
+        ui_frame(
+            &mut app,
+            &ctx,
+            vec![
+                Event::Key {
+                    key: Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::COMMAND,
+                },
+                Event::Text("50".into()),
+            ],
+        );
+        assert_eq!(app.i.plate.region, "50");
+        press(&mut app, &ctx, "lpSave")?;
+        let plan = app.pending.take().expect("region-only change");
+        app.confirm(&ctx, plan);
+        settle(&mut app, &ctx)?;
+        assert_eq!(app.i.plate.text, hint);
+        assert_eq!(app.i.plate.region, "50");
+        assert_eq!(app.backups.len(), 2);
+    }
+    Ok(())
+}
+
+#[test]
 fn vehicle_service_tabs_save_to_the_selected_vehicle() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let ctx = Context::default();

@@ -228,10 +228,40 @@ fn plate_editor(ui: &mut Ui, t: &Tr, p: &mut Plate, s: &Save, trailer: bool, ru:
             ui.selectable_value(&mut p.custom, true, t("lpCustom"));
         });
     }
+    if game == Game::Ets2 && id == "russia" {
+        russian_plate(ui, t, p, trailer);
+    } else {
+        standard_plate(ui, t, p, game, trailer, title);
+    }
+    let known = s
+        .vehicles
+        .iter()
+        .any(|x| x.plate.rsplit_once('|').is_some_and(|(_, c)| c == id));
+    let result = p.encode(game, trailer, known);
+    if let Err(e) = &result
+        && !p.text.is_empty()
+    {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            locale::feedback(t, &e.to_string()),
+        );
+    }
+    ui.add_enabled_ui(result.is_ok(), |ui| primary(ui, t("lpSave")))
+        .inner
+}
+
+fn standard_plate(
+    ui: &mut Ui,
+    t: &Tr,
+    p: &mut Plate,
+    game: Game,
+    trailer: bool,
+    title: impl Fn(&str) -> String,
+) {
+    let mask = p.mask(game, trailer);
     let mut hint = if p.custom { "ABC 123" } else { mask }.to_owned();
     let region = if !p.custom {
-        match id.as_str() {
-            "russia" => Some(("lpRegion", "77 / 777", 3)),
+        match p.country.as_str() {
             "kazakhstan" => Some(("lpRegion", "01", 2)),
             "belarus" => Some(("lpRegion", "7", 1)),
             "france" => Some(("lpDepartment", "75", 2)),
@@ -242,9 +272,6 @@ fn plate_editor(ui: &mut Ui, t: &Tr, p: &mut Plate, s: &Save, trailer: bool, ru:
     };
     if !p.custom {
         ui.weak(format!("{}   {mask}", t("lpMask")));
-        if id == "russia" {
-            ui.weak("А В Е К М Н О Р С Т У Х");
-        }
     }
     ui.horizontal_wrapped(|ui| {
         ui.vertical(|ui| {
@@ -304,21 +331,124 @@ fn plate_editor(ui: &mut Ui, t: &Tr, p: &mut Plate, s: &Save, trailer: bool, ru:
         hint = rendered.as_ref().unwrap_or(&p.text).clone();
     }
     preview(ui, p, game, &hint, region.is_some());
-    let known = s
-        .vehicles
-        .iter()
-        .any(|x| x.plate.rsplit_once('|').is_some_and(|(_, c)| c == id));
-    let result = p.encode(game, trailer, known);
-    if let Err(e) = &result
-        && !p.text.is_empty()
-    {
-        ui.colored_label(
-            ui.visuals().warn_fg_color,
-            locale::feedback(t, &e.to_string()),
+}
+
+const INK: Color32 = Color32::from_rgb(22, 27, 33);
+
+fn plate_input(ui: &mut Ui, area: Rect, value: &mut String, hint: &str, region: bool) {
+    let size = if region {
+        25.
+    } else {
+        let chars = value.chars().count().max(hint.chars().count());
+        (area.width() / (chars as f32 * 0.65)).clamp(13., 36.)
+    };
+    let response = ui.put(
+        area,
+        TextEdit::singleline(value)
+            .id_salt(if region { "lp_region" } else { "lp_text" })
+            // Keep one extra digit so a long paste fails validation instead
+            // of silently saving the first three digits as a different code.
+            .char_limit(if region { 4 } else { 16 })
+            .font(FontId::monospace(size))
+            .text_color(INK)
+            .frame(false)
+            .margin(0)
+            .horizontal_align(Align::Center)
+            .vertical_align(Align::Center)
+            .hint_text(RichText::new(hint).color(Color32::from_rgb(104, 117, 134))),
+    );
+    if response.changed() {
+        *value = plates::normalize(value);
+    }
+    let stroke = if response.has_focus() {
+        Stroke::new(2_f32, BLUE)
+    } else if response.hovered() {
+        Stroke::new(1_f32, BLUE)
+    } else {
+        Stroke::new(1_f32, Color32::from_rgb(186, 197, 210))
+    };
+    ui.painter()
+        .rect_stroke(area.expand(2.), 4., stroke, StrokeKind::Inside);
+}
+
+fn russian_plate(ui: &mut Ui, t: &Tr, p: &mut Plate, trailer: bool) {
+    let hint = if p.custom {
+        "ABC 123"
+    } else if trailer {
+        "AB1234"
+    } else {
+        "A123BC"
+    };
+    if !p.custom {
+        ui.weak(format!("{}   {}", t("lpMask"), p.mask(Game::Ets2, trailer)));
+        ui.weak("А В Е К М Н О Р С Т У Х");
+    }
+    let width = ui.available_width().min(362.);
+    let (frame, _) = ui.allocate_exact_size(vec2(width, 100.), Sense::hover());
+    let plate = frame.with_min_y(frame.top() + 23.);
+    let divider = plate.right() - 88.;
+    let main = plate.with_max_x(divider);
+    let side = plate.with_min_x(divider);
+    let paint = ui.painter_at(frame);
+    for (part, key) in [(main, "lpText"), (side, "lpRegion")] {
+        paint.text(
+            pos2(part.center().x, frame.top()),
+            Align2::CENTER_TOP,
+            t(key),
+            FontId::proportional(14.),
+            ui.visuals().text_color(),
         );
     }
-    ui.add_enabled_ui(result.is_ok(), |ui| primary(ui, t("lpSave")))
-        .inner
+    paint.rect(
+        plate,
+        7.,
+        Color32::from_rgb(248, 249, 246),
+        Stroke::new(2_f32, INK),
+        StrokeKind::Inside,
+    );
+    paint.line_segment(
+        [side.left_top(), side.left_bottom()],
+        Stroke::new(1.5_f32, INK),
+    );
+    let flag = Rect::from_center_size(side.center_top() + vec2(0., 18.), vec2(36., 21.));
+    draw_flag(&paint, "russia", flag);
+    paint.rect_stroke(flag, 0., Stroke::new(1_f32, INK), StrokeKind::Outside);
+    ui.scope(|ui| {
+        ui.visuals_mut().selection.bg_fill = Color32::from_rgb(177, 209, 255);
+        ui.visuals_mut().selection.stroke.color = BLUE;
+        plate_input(ui, main.shrink2(vec2(10., 13.)), &mut p.text, hint, false);
+        let field = side.shrink(9.).with_min_y(flag.bottom() + 7.);
+        plate_input(
+            ui,
+            field,
+            &mut p.region,
+            if p.custom { "—" } else { "77" },
+            true,
+        );
+    });
+    ui.weak(t(if p.custom {
+        "lpRuOptional"
+    } else {
+        "lpRuRegion"
+    }));
+    ui.weak(t("lpFlagHint"));
+}
+
+fn draw_flag(paint: &Painter, id: &str, rect: Rect) {
+    if let Some((_, vertical, colors)) = plates::FLAGS.iter().find(|x| x.0 == id) {
+        let axis = usize::from(!vertical);
+        let step = rect.size()[axis] / colors.len() as f32;
+        for (i, color) in colors.iter().enumerate() {
+            let mut stripe = rect;
+            stripe.min[axis] += step * i as f32;
+            stripe.max[axis] = stripe.min[axis] + step;
+            paint.rect_filled(
+                stripe,
+                0.,
+                Color32::from_rgb((color >> 16) as u8, (color >> 8) as u8, *color as u8),
+            );
+        }
+    }
 }
 
 fn preview(ui: &mut Ui, p: &Plate, game: Game, text: &str, region: bool) {
@@ -326,7 +456,7 @@ fn preview(ui: &mut Ui, p: &Plate, game: Game, text: &str, region: bool) {
     let w = ui.available_width().min(344.);
     let (rect, _) = ui.allocate_exact_size(vec2(w, 55.), Sense::hover());
     let paint = ui.painter_at(rect);
-    let ink = Color32::from_rgb(22, 27, 33);
+    let ink = INK;
     paint.rect(
         rect,
         6.,
@@ -336,25 +466,11 @@ fn preview(ui: &mut Ui, p: &Plate, game: Game, text: &str, region: bool) {
     );
     let side = Rect::from_min_size(rect.min + vec2(3., 3.), vec2(41., 49.));
     paint.rect_filled(side, 3., Color32::from_rgb(27, 66, 127));
-    if let Some((_, vertical, colors)) = plates::FLAGS.iter().find(|x| x.0 == p.flag) {
-        for (i, color) in colors.iter().enumerate() {
-            let size = if *vertical {
-                vec2(30. / colors.len() as f32, 18.)
-            } else {
-                vec2(30., 18. / colors.len() as f32)
-            };
-            let off = if *vertical {
-                vec2(size.x * i as f32, 0.)
-            } else {
-                vec2(0., size.y * i as f32)
-            };
-            paint.rect_filled(
-                Rect::from_min_size(side.min + vec2(5., 5.) + off, size),
-                0.,
-                Color32::from_rgb((color >> 16) as u8, (color >> 8) as u8, *color as u8),
-            );
-        }
-    }
+    draw_flag(
+        &paint,
+        &p.flag,
+        Rect::from_min_size(side.min + vec2(5., 5.), vec2(30., 18.)),
+    );
     let code = plates::style(game, &p.country).map_or("—", |s| s.code);
     paint.text(
         side.center() + vec2(0., if p.flag.is_empty() { 0. } else { 10. }),

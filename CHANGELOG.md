@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.3 — 1 января 2027
+
+### Что нового
+- В «Грузовиках» и «Прицепах» российский номер можно редактировать прямо на макете. Слева вводятся буквы и цифры, справа под флагом России — код региона.
+- Регион можно менять отдельно в режиме «По шаблону» и при свободном вводе. Код состоит из двух или трёх цифр, включая начальный ноль. При свободном вводе поле можно оставить пустым.
+- При смене региона на номере с отдельным кодом сохраняются пробелы и дефисы в основном тексте. Положение флага и цифр в самой игре зависит от фона номера и модов.
+
+### What's new
+- Edit Russian plates directly in Trucks and Trailers. Enter the main plate text on the left and the region code below the Russian flag on the right.
+- Change the region independently in both Template and Custom text modes. Codes have two or three digits and keep leading zeros. In Custom text mode the region is optional.
+- Changing a separate region code preserves spaces and hyphens in the main plate text. The in-game position of the flag and digits depends on the plate background and mods.
+
 ## 0.9.2 — 1 января 2027
 
 ### Что нового

@@ -17,6 +17,8 @@
   "lpTemplate": "Template",
   "lpCustom": "Custom text",
   "lpRegion": "Region",
+  "lpRuRegion": "Enter a 2- or 3-digit region code below the flag.",
+  "lpRuOptional": "Enter a 2- or 3-digit region code below the flag, or leave it blank.",
   "lpDepartment": "Department",
   "lpMask": "A = letter, 0 = digit",
   "lpText": "Letters and numbers",

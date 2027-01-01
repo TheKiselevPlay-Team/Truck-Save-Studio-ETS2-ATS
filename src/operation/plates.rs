@@ -219,6 +219,16 @@ fn readable(s: &str) -> String {
         " <img src=/material/ui/lp/germany/",
     ))
 }
+fn russian_region(s: &str) -> bool {
+    (2..=3).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn russian_columns(raw: &str) -> Option<(String, String)> {
+    let (number, region) = raw.split_once("<ret>")?;
+    let code = readable(region).trim().to_owned();
+    russian_region(&code).then(|| (normalize(readable(number).trim()), code))
+}
+
 pub fn display(value: &str) -> String {
     let raw = value.trim_matches('"');
     let Some((s, id)) = raw.rsplit_once('|') else {
@@ -291,6 +301,17 @@ impl Plate {
             p.flag = flag.into();
             raw = rest;
         }
+        // The region column is unambiguous even on custom plates. Preserve
+        // separators in the main text when only the region is edited.
+        if game == Game::Ets2
+            && id == "russia"
+            && let Some((number, region)) = russian_columns(raw)
+        {
+            p.text = number;
+            p.region = region;
+            p.custom = p.formatted(game, trailer).ok().as_ref() != Some(&p.text);
+            return p;
+        }
         let mut text = normalize(readable(raw).trim());
         let len = match id {
             "russia" => 6,
@@ -342,6 +363,9 @@ impl Plate {
         );
         if self.custom {
             ensure!(text.len() <= 12, "plate");
+            if game == Game::Ets2 && self.country == "russia" && !self.region.is_empty() {
+                ensure!(russian_region(&self.region), "lpRegionError");
+            }
             return Ok(text);
         }
         if self.country == "germany" {
@@ -391,7 +415,7 @@ impl Plate {
         let reg = self.region.as_str();
         let digits = reg.bytes().all(|b| b.is_ascii_digit());
         let valid = match self.country.as_str() {
-            "russia" => digits && (2..=3).contains(&reg.len()),
+            "russia" => russian_region(reg),
             "kazakhstan" => digits && reg.len() == 2,
             "belarus" => digits && reg.len() == 1,
             "france" => {
@@ -422,14 +446,15 @@ impl Plate {
         );
         let text = self.formatted(game, trailer)?;
         let reg = &self.region;
-        let mut body = if self.custom {
+        let mut body = if game == Game::Ets2 && id == "russia" && !reg.is_empty() {
+            format!(
+                "<font xscale=0.8 yscale=0.8><align right=96>{text}</align>\
+                 <ret><align left=104><sup>{reg}</sup></align></font>"
+            )
+        } else if self.custom {
             text
         } else {
             match id {
-                "russia" => format!(
-                    "<font xscale=0.8 yscale=0.8><align right=96>{text}</align>\
-                     <ret><align left=104><sup>{reg}</sup></align></font>"
-                ),
                 "belarus" => format!("{text}-{reg}"),
                 "kazakhstan" => {
                     format!("<align right=114>{text}</align><ret><align left=105>{reg}</align>")
