@@ -138,6 +138,57 @@ fn press_caption(app: &mut Studio, ctx: &Context, caption: &str) -> Result<()> {
 }
 
 #[test]
+fn transfer_between_profiles_through_preview_and_confirmation() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let root = tmp.path().join("game");
+    for name in ["AA", "BB"] {
+        let slot = root.join("profiles").join(name).join("save/1");
+        std::fs::create_dir_all(&slot)?;
+        std::fs::write(
+            slot.join("game.sii"),
+            include_str!("../../tests/fixtures/sample_truck_game.sii")
+                .replace("/engine/a.", &format!("/engine/{name}.")),
+        )?;
+        std::fs::write(
+            slot.join("info.sii"),
+            "SiiNunit\n{\nsave_container : .info {\n version: 105\n info_version: 1\n dependencies: 0\n}\n}",
+        )?;
+    }
+    let mut c = Config::default();
+    c.documents_paths.insert(Game::Ets2, root);
+    c.installs.insert(Game::Ets2, tmp.path().join("install"));
+    let mut app = Studio::new(c, tmp.path().into(), &ctx);
+    settle(&mut app, &ctx)?;
+    app.select_slot(Some(0), Some(0));
+    app.load_slot(&ctx, 1);
+    settle(&mut app, &ctx)?;
+    let target = app.scan.profiles[0].slots[0].path.join("game.sii");
+    let source = app.scan.profiles[1].slots[0].path.join("game.sii");
+    let old = std::fs::read(&target)?;
+    let donor = std::fs::read(&source)?;
+    let s = app.save.clone().unwrap();
+    app.select_vehicle(&s, &s.vehicles[0]);
+    app.i.tuning.location = Some((Some(1), Some(0)));
+    press(&mut app, &ctx, "tLoad")?;
+    press(&mut app, &ctx, "tAll")?;
+    app.c.language = "en".into();
+    press(&mut app, &ctx, "tPreview")?;
+    assert_eq!(std::fs::read(&target)?, old);
+    let pending = app
+        .pending
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("preview"))?;
+    app.confirm(&ctx, pending);
+    settle(&mut app, &ctx)?;
+    assert_ne!(std::fs::read(target)?, old);
+    assert_eq!(std::fs::read(source)?, donor);
+    assert_eq!(app.i.page, 1);
+    assert_eq!(app.i.selected, ".a");
+    assert_eq!(app.backups.len(), 1);
+    Ok(())
+}
+#[test]
 fn game_file_actions_stay_in_the_top_toolbar() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let ctx = Context::default();

@@ -107,6 +107,7 @@ pub fn preferences(game: Game, profile: &Path, source: &Path) -> Result<ChangePl
     Ok(ChangePlan {
         added_cities: vec![],
         map_source: None,
+        tuning_source: None,
         road_archives: Vec::new(),
         operation_name: "clone".into(),
         changes,

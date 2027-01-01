@@ -6,6 +6,7 @@ mod viewer;
 use locale::{feedback, field, property, skipped};
 pub mod theme;
 mod tools;
+mod tuning;
 mod updates;
 use anyhow::{Result, ensure};
 use eframe::egui::*;
@@ -42,6 +43,7 @@ enum Reply {
     Scan(Scan, Vec<Backup>),
     Loaded(Arc<Save>, Arc<World>, usize),
     Plan(Arc<ChangePlan>),
+    Donor(Arc<Save>),
     MapUnchanged,
     Saved(Box<Backup>, String, Option<String>),
     Converted(Box<Backup>, String, String),
@@ -74,7 +76,7 @@ struct Inputs {
     plate: String,
     country: String,
     original: progress::Progress,
-    source: usize,
+    tuning: tuning::Picker,
     city: String,
     translation: String,
     market: bool,
@@ -245,10 +247,15 @@ impl Studio {
                 self.i.fuel = 100;
                 self.i.original = progress::Progress::read(&s);
                 self.i.filter = usize::from(s.vehicles.iter().any(|v| v.owned && !v.trailer));
-                self.i.selected.clear();
+                if let Some(v) = s.vehicles.iter().find(|v| v.id == self.i.selected) {
+                    self.select_vehicle(&s, v);
+                } else {
+                    self.i.selected.clear();
+                }
                 self.world = w;
                 self.save = Some(s)
             }
+            Ok(Reply::Donor(s)) => self.i.tuning.loaded(s),
             Ok(Reply::Plan(p)) => self.pending = Some(Pending::Edit(p)),
             Ok(Reply::MapUnchanged) => {
                 self.clear_map_draft();
@@ -257,12 +264,26 @@ impl Studio {
             Ok(Reply::Saved(b, report, updated_hash)) => {
                 self.reader.clear_preview();
                 if let Some(hash) = updated_hash {
-                    let map = b.manifest.operation == "mapEdit";
-                    self.finish_draft(map, hash);
-                    self.i.page = if map { 4 } else { 3 };
-                    self.backups.insert(0, *b);
-                    self.load_slot(ctx, self.i.page);
-                    self.notice = if map { "mapSaved" } else { "profileSaved" }.into();
+                    if b.manifest.operation == "tuning" {
+                        if let Some(save) = &self.save
+                            && let Some(draft) = self.drafts.get_mut(&save.file.path)
+                            && draft.hash == save.file.hash
+                        {
+                            draft.hash = hash;
+                        }
+                        self.backups.insert(0, *b);
+                        let selected = self.i.selected.clone();
+                        self.load_slot(ctx, self.i.page);
+                        self.i.selected = selected;
+                        self.notice = "tSaved".into();
+                    } else {
+                        let map = b.manifest.operation == "mapEdit";
+                        self.finish_draft(map, hash);
+                        self.i.page = if map { 4 } else { 3 };
+                        self.backups.insert(0, *b);
+                        self.load_slot(ctx, self.i.page);
+                        self.notice = if map { "mapSaved" } else { "profileSaved" }.into();
+                    }
                 } else {
                     self.i.page = 6;
                     self.refresh(ctx);
@@ -330,7 +351,12 @@ impl Studio {
                 ));
             }
             let hash = edit
-                .filter(|p| matches!(p.operation_name.as_str(), "profileEdit" | "mapEdit"))
+                .filter(|p| {
+                    matches!(
+                        p.operation_name.as_str(),
+                        "profileEdit" | "mapEdit" | "tuning"
+                    )
+                })
                 .map(|p| backup::digest(p.preview()));
             Ok(Reply::Saved(Box::new(b), report, hash))
         })
@@ -354,6 +380,13 @@ impl Studio {
                                 if let Some(path) = &plan.map_source {
                                     label(ui, t("roadsFrom"), path.display());
                                 }
+                                if let Some((path, vehicle)) = &plan.tuning_source {
+                                    ui.label(format!(
+                                        "{} · {vehicle}\n{}",
+                                        t("tDonor"),
+                                        path.display()
+                                    ));
+                                }
                                 for v in &plan.warnings {
                                     ui.colored_label(
                                         ui.visuals().warn_fg_color,
@@ -367,6 +400,25 @@ impl Studio {
                                         field(&t, &c.field)
                                     ))
                                     .on_hover_text(&c.field);
+                                    if plan.tuning_source.is_some() {
+                                        ui.push_id(&c.field, |ui| {
+                                            ui.collapsing(
+                                                format!(
+                                                    "{}  {} → {}",
+                                                    t("tParts"),
+                                                    c.old_value.lines().count(),
+                                                    c.new_value.lines().count()
+                                                ),
+                                                |ui| {
+                                                    ui.weak(t("tBefore"));
+                                                    ui.monospace(&c.old_value);
+                                                    ui.weak(t("tAfter"));
+                                                    ui.monospace(&c.new_value);
+                                                },
+                                            );
+                                        });
+                                        continue;
+                                    }
                                     let mut values = format!(
                                         "{}  →  {}",
                                         locale::value(&t, &c.field, &c.old_value),

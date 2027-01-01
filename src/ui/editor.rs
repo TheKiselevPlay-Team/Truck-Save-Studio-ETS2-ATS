@@ -60,6 +60,7 @@ impl Studio {
         self.i.validated = false;
         self.i.compare_index = 0;
         self.i.compare.clear();
+        self.i.tuning = Default::default();
         self.save = None;
         self.world = Arc::default();
         self.reader.clear_preview();
@@ -92,8 +93,20 @@ impl Studio {
         })
     }
     pub(super) fn slot_fields(&mut self, ui: &mut Ui) -> Option<PathBuf> {
+        let (profile, slot) = self.choose_slot(ui, self.i.p, self.i.slot);
+        self.select_slot(profile, slot);
+        profile
+            .and_then(|n| self.scan.profiles.get(n))
+            .and_then(|p| slot.and_then(|n| p.slots.get(n)))
+            .map(|s| s.path.clone())
+    }
+    pub(super) fn choose_slot(
+        &self,
+        ui: &mut Ui,
+        mut profile: Option<usize>,
+        mut slot: Option<usize>,
+    ) -> (Option<usize>, Option<usize>) {
         let t = self.tr();
-        let (mut profile, mut slot) = (self.i.p, self.i.slot);
         let width = (ui.available_width() / 2. - 16.).clamp(175., 330.);
         let title = |p: &detector::Profile| {
             if p.cloud {
@@ -153,11 +166,7 @@ impl Studio {
                     });
             });
         });
-        self.select_slot(profile, slot);
-        profile
-            .and_then(|n| self.scan.profiles.get(n))
-            .and_then(|p| slot.and_then(|n| p.slots.get(n)))
-            .map(|s| s.path.clone())
+        (profile, slot)
     }
     pub(super) fn slot_picker(&mut self, ui: &mut Ui) {
         let map = self.i.page == 4;

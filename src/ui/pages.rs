@@ -251,9 +251,9 @@ impl Studio {
             self.details(ui, &s);
         }
     }
-    fn select_vehicle(&mut self, s: &Save, v: &Vehicle) {
+    pub(super) fn select_vehicle(&mut self, s: &Save, v: &Vehicle) {
         self.i.selected = v.id.clone();
-        self.i.source = 0;
+        self.i.tuning = Default::default();
         self.i.all = false;
         let d = &s.file.doc;
         self.i.km = d
@@ -407,44 +407,8 @@ impl Studio {
                     }
                 });
             }
-            if !v.trailer && !v.parts.is_empty() {
-                ui.collapsing(t("transfer"), |ui| {
-                    ui.weak(t("transfernote"));
-                    let options = s
-                        .vehicles
-                        .iter()
-                        .filter(|x| x.owned && !x.trailer && x.id != v.id && x.model == v.model)
-                        .collect::<Vec<_>>();
-                    if options.is_empty() {
-                        ui.weak(t("empty"));
-                        return;
-                    }
-                    ComboBox::from_label(t("source"))
-                        .selected_text(
-                            options
-                                .get(self.i.source)
-                                .map(|x| x.id.as_str())
-                                .unwrap_or("—"),
-                        )
-                        .show_ui(ui, |ui| {
-                            for (i, x) in options.iter().enumerate() {
-                                ui.selectable_value(&mut self.i.source, i, &x.id);
-                            }
-                        });
-                    if let Some(src) = options.get(self.i.source) {
-                        for (k, (_, path)) in &src.parts {
-                            ui.label(path);
-                            if v.parts.contains_key(k) && ui.button(t(k)).clicked() {
-                                self.request(
-                                    ui.ctx(),
-                                    ids.clone(),
-                                    Request::Transfer((*src).clone(), k.into()),
-                                )
-                            }
-                        }
-                    }
-                });
-            }
+            ui.separator();
+            self.tuning_panel(ui, s, v);
         });
     }
     pub(super) fn profile(&mut self, ui: &mut Ui) {

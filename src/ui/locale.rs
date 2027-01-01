@@ -92,11 +92,10 @@ pub(super) fn feedback(t: &Tr, s: &str) -> &'static str {
         "range" | "skill range" | "odometer" | "fuel" | "xp" | "money" | "volume" => "badValue",
         "Unsafe path" | "Reparse point" => "unsafe",
         "updateInvalid" | "updateInstallError" | "updateRestoreError" | "roadInstall"
-        | "roadFormat" | "roadMap" | "explorerFailed" | "editorFailed" | "noPlus"
-        | "mapMismatch" | "decoderIntegrity" | "decoderFailed" | "extension" | "invalidText"
-        | "decoderStart" | "copyExists" | "exportType" | "manyLines" => {
-            s.split(": ").next().unwrap_or_default()
-        }
+        | "roadFormat" | "roadMap" | "explorerFailed" | "editorFailed" | "noPlus" | "tBad"
+        | "tMismatch" | "tShared" | "tLayout" | "mapMismatch" | "decoderIntegrity"
+        | "decoderFailed" | "extension" | "invalidText" | "decoderStart" | "copyExists"
+        | "exportType" | "manyLines" => s.split(": ").next().unwrap_or_default(),
         other if other.contains("timeout / output limit") => "timeout",
         other if other.starts_with("SII_Decrypt.exe") => "decoderFailed",
         other if other.contains("SII • line") => "invalidText",

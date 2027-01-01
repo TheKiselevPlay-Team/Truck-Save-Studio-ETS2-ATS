@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.7.0 — 1 января 2027
+
+### Что нового
+- В разделах «Грузовики» и «Прицепы» можно выбрать донора из другого профиля, другого сохранения или текущего слота. Нужна собственная техника той же модели в одной игре и одинаковом поддерживаемом формате сохранения.
+- Переносите все доступные разделы тюнинга или отмечайте их по отдельности. Окраска переносится вместе с цветами, обвес — с креплениями. Пробег, госномер, гараж и груз остаются у получателя.
+- Перед записью можно сравнить детали. Редактор проверяет ссылки и совместимость осей для колёс, а для кузова и шасси прицепа — конфигурацию прицепа. Создаётся резервная копия. Нужные моды и DLC проверьте отдельно.
+
+### What's new
+- Trucks and Trailers can now use a donor from another profile, another save or the current slot. Both vehicles must be owned and of the same model, in the same game and supported save format.
+- Transfer all available tuning sections or select individual ones. Paint jobs include colours and accessories include their fittings. Mileage, registration, garage and cargo stay with the recipient.
+- Compare parts before applying. The editor checks references, wheel layouts and trailer configurations for body and chassis transfers. It creates a backup before writing. Check required mods and DLC separately.
+
 ## 0.6.5 — 1 января 2027
 
 ### Что нового

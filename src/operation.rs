@@ -25,6 +25,8 @@ pub struct ChangePlan {
     pub added_cities: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub map_source: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tuning_source: Option<(PathBuf, String)>,
     pub operation_name: String,
     pub changes: Vec<ChangeItem>,
     pub skipped: Vec<String>,
@@ -187,11 +189,14 @@ fn fleet(d: &Document) -> Vec<Vehicle> {
                         && let Some(path) = d.find_field(a, "data_path")
                     {
                         let bits = plain(path).split('/').collect::<Vec<_>>();
-                        if bits.len() >= 7 && bits[1] == "def" && bits[2] == "vehicle" {
-                            if v.model.is_empty() {
+                        if bits.len() >= 6 && bits[1] == "def" && bits[2] == "vehicle" {
+                            if v.model.is_empty()
+                                && matches!(bits[3], "truck" | "trailer_owned" | "trailer")
+                            {
                                 v.model = bits[4].into()
                             }
-                            if a.kind == "vehicle_accessory"
+                            if bits.len() >= 7
+                                && a.kind == "vehicle_accessory"
                                 && matches!(bits[5], "engine" | "transmission")
                             {
                                 v.parts.insert(bits[5].into(), (id.into(), path.into()));
@@ -325,6 +330,7 @@ impl Save {
         let mut plan = ChangePlan {
             added_cities: vec![],
             map_source: None,
+            tuning_source: None,
             road_archives: Vec::new(),
             operation_name: name.into(),
             changes: Vec::new(),
@@ -588,6 +594,7 @@ pub fn config_plan(game: Game, root: &Path, key: &str) -> Result<ChangePlan> {
     Ok(ChangePlan {
         added_cities: vec![],
         map_source: None,
+        tuning_source: None,
         road_archives: Vec::new(),
         operation_name: key.into(),
         changes: vec![ChangeItem {
@@ -610,6 +617,7 @@ pub fn config_plan(game: Game, root: &Path, key: &str) -> Result<ChangePlan> {
 pub mod progress;
 pub mod text;
 pub mod transfer;
+pub mod tuning;
 
 fn has_game_links(d: &Document) -> bool {
     d.one("economy").is_some_and(|e| {

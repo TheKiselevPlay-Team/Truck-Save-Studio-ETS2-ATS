@@ -106,6 +106,7 @@ pub fn plan(
         profile,
         added_cities: Vec::new(),
         map_source: None,
+        tuning_source: None,
         road_archives: Vec::new(),
         metadata: Vec::new(),
         skipped: Vec::new(),

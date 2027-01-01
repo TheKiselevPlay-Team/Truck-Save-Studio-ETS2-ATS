@@ -22,6 +22,7 @@ pub struct Field {
 }
 #[derive(Debug)]
 pub struct Unit {
+    pub(crate) span: Range<usize>,
     pub kind: String,
     pub id: String,
     pub fields: Vec<Field>,
@@ -232,7 +233,8 @@ pub fn parse_sii(raw: String) -> Result<Document> {
         }
         ensure!(stage == 2, err());
         if s == "}" {
-            if let Some(u) = current.take() {
+            if let Some(mut u) = current.take() {
+                u.span.end = span(s).end;
                 units.push(u);
                 keys.clear()
             } else {
@@ -273,6 +275,7 @@ pub fn parse_sii(raw: String) -> Result<Document> {
                 err()
             );
             current = Some(Unit {
+                span: span(s),
                 kind: key.to_owned(),
                 id: id.to_owned(),
                 fields: Vec::new(),
