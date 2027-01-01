@@ -102,6 +102,9 @@ fn press(app: &mut Studio, ctx: &Context, key: &str) -> Result<()> {
     press_caption(app, ctx, caption)
 }
 fn press_caption(app: &mut Studio, ctx: &Context, caption: &str) -> Result<()> {
+    press_label(app, ctx, caption, false)
+}
+fn press_label(app: &mut Studio, ctx: &Context, caption: &str, popup: bool) -> Result<()> {
     let mut frame = |events| {
         ctx.run(
             RawInput {
@@ -115,14 +118,16 @@ fn press_caption(app: &mut Studio, ctx: &Context, caption: &str) -> Result<()> {
         )
     };
     let output = frame(vec![]);
-    let pos = output
-        .shapes
-        .iter()
-        .find_map(|s| match &s.shape {
-            Shape::Text(v) if v.galley.text() == caption => Some(v.visual_bounding_rect().center()),
-            _ => None,
-        })
-        .ok_or_else(|| anyhow::anyhow!("Button {caption}"))?;
+    let mut matches = output.shapes.iter().filter_map(|s| match &s.shape {
+        Shape::Text(v) if v.galley.text() == caption => Some(v.visual_bounding_rect().center()),
+        _ => None,
+    });
+    let pos = if popup {
+        matches.next_back()
+    } else {
+        matches.next()
+    }
+    .ok_or_else(|| anyhow::anyhow!("Button {caption}"))?;
     for pressed in [true, false] {
         frame(vec![
             Event::PointerMoved(pos),
@@ -138,17 +143,64 @@ fn press_caption(app: &mut Studio, ctx: &Context, caption: &str) -> Result<()> {
 }
 
 #[test]
-fn transfer_between_profiles_through_preview_and_confirmation() -> Result<()> {
+fn transfer_between_profiles_trailer_recipient_switch() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let ctx = Context::default();
-    let root = tmp.path().join("game");
-    for name in ["AA", "BB"] {
+    let mut app = tuning_studio(tmp.path(), &ctx)?;
+    app.i.page = 2;
+    let path = |i: usize| app.scan.profiles[i].slots[0].path.join("game.sii");
+    let [first, donor, second] = [0, 1, 2].map(path);
+    let original = std::fs::read(&first)?;
+    let src = std::fs::read(&donor)?;
+    let title = |i: usize| format!("box · {}|test · .tr", leaf(&app.scan.profiles[i].path));
+    let [a, b, c] = [0, 1, 2].map(title);
+    app.choose_target((Some(0), Some(0)));
+    press(&mut app, &ctx, "tLoadTarget")?;
+    let profile = app.scan.profiles[1].name.clone();
+    let slot = format!("1   ·   {}", app.scan.profiles[1].slots[0].date);
+    press(&mut app, &ctx, "pickProfile")?;
+    press_label(&mut app, &ctx, &profile, true)?;
+    press(&mut app, &ctx, "pickSlot")?;
+    press_label(&mut app, &ctx, &slot, true)?;
+    press(&mut app, &ctx, "tLoad")?;
+    press_caption(&mut app, &ctx, &b)?;
+    press_caption(&mut app, &ctx, &a)?;
+    press(&mut app, &ctx, "tAll")?;
+    app.choose_target((Some(2), Some(0)));
+    press(&mut app, &ctx, "tLoadTarget")?;
+    press_caption(&mut app, &ctx, &c)?;
+    press(&mut app, &ctx, "tPreview")?;
+    assert!(app.pending.is_none());
+    press(&mut app, &ctx, "tAll")?;
+    press(&mut app, &ctx, "tPreview")?;
+    let Some(Pending::Edit(plan)) = app.pending.take() else {
+        anyhow::bail!("trailer preview")
+    };
+    assert_eq!(plan.path, second);
+    assert_eq!(plan.tuning_source.as_ref().unwrap().0, donor);
+    app.confirm(&ctx, Pending::Edit(plan));
+    settle(&mut app, &ctx)?;
+    assert_eq!(std::fs::read(first)?, original);
+    assert_eq!(std::fs::read(donor)?, src);
+    assert!(std::fs::read_to_string(second)?.contains(&format!(
+        "/paint_job/{}.sii",
+        leaf(&app.scan.profiles[1].path)
+    )));
+    assert_eq!(app.i.page, 2);
+    Ok(())
+}
+
+fn tuning_studio(tmp: &Path, ctx: &Context) -> Result<Studio> {
+    let root = tmp.join("game");
+    for name in ["AA", "BB", "CC"] {
         let slot = root.join("profiles").join(name).join("save/1");
         std::fs::create_dir_all(&slot)?;
         std::fs::write(
             slot.join("game.sii"),
             include_str!("../../tests/fixtures/sample_truck_game.sii")
-                .replace("/engine/a.", &format!("/engine/{name}.")),
+                .replace("/engine/a.", &format!("/engine/{name}."))
+                .replace("trailer : .tr {",&format!("vehicle_paint_job_accessory : .paint {{\n data_path: \"/def/vehicle/trailer_owned/box/paint_job/{name}.sii\"\n}}\ntrailer : .tr {{\n accessories: 1\n accessories[0]: .paint\n license_plate: \"{name}|test\""))
+                .replace("ABC", name),
         )?;
         std::fs::write(
             slot.join("info.sii"),
@@ -157,20 +209,41 @@ fn transfer_between_profiles_through_preview_and_confirmation() -> Result<()> {
     }
     let mut c = Config::default();
     c.documents_paths.insert(Game::Ets2, root);
-    c.installs.insert(Game::Ets2, tmp.path().join("install"));
-    let mut app = Studio::new(c, tmp.path().into(), &ctx);
-    settle(&mut app, &ctx)?;
-    app.select_slot(Some(0), Some(0));
-    app.load_slot(&ctx, 1);
-    settle(&mut app, &ctx)?;
+    c.installs.insert(Game::Ets2, tmp.join("install"));
+    let mut app = Studio::new(c, tmp.into(), ctx);
+    settle(&mut app, ctx)?;
+    app.c.language = "ru".into();
+    Ok(app)
+}
+#[test]
+fn transfer_between_profiles_through_preview_and_confirmation() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let mut app = tuning_studio(tmp.path(), &ctx)?;
+    app.i.page = 1;
     let target = app.scan.profiles[0].slots[0].path.join("game.sii");
     let source = app.scan.profiles[1].slots[0].path.join("game.sii");
     let old = std::fs::read(&target)?;
     let donor = std::fs::read(&source)?;
-    let s = app.save.clone().unwrap();
-    app.select_vehicle(&s, &s.vehicles[0]);
-    app.i.tuning.location = Some((Some(1), Some(0)));
+    let title = |path: &Path| format!("demo · {}|germany · Текущий · .a", leaf(path));
+    let src = title(&app.scan.profiles[1].path);
+    let dst = title(&app.scan.profiles[0].path);
+    let select_profile = |app: &mut Studio, n: usize| -> Result<()> {
+        let p = &app.scan.profiles[n];
+        let name = p.name.clone();
+        let slot = format!("1   ·   {}", p.slots[0].date);
+        press(app, &ctx, "pickProfile")?;
+        press_label(app, &ctx, &name, true)?;
+        press(app, &ctx, "pickSlot")?;
+        press_label(app, &ctx, &slot, true)
+    };
+    select_profile(&mut app, 1)?;
     press(&mut app, &ctx, "tLoad")?;
+    press_caption(&mut app, &ctx, &src)?;
+    assert!(app.save.is_none());
+    select_profile(&mut app, 0)?;
+    press(&mut app, &ctx, "tLoadTarget")?;
+    press_caption(&mut app, &ctx, &dst)?;
     press(&mut app, &ctx, "tAll")?;
     app.c.language = "en".into();
     press(&mut app, &ctx, "tPreview")?;
@@ -179,6 +252,11 @@ fn transfer_between_profiles_through_preview_and_confirmation() -> Result<()> {
         .pending
         .take()
         .ok_or_else(|| anyhow::anyhow!("preview"))?;
+    let Pending::Edit(plan) = &pending else {
+        anyhow::bail!("tuning plan")
+    };
+    assert_eq!(plan.path, target);
+    assert_eq!(plan.tuning_source.as_ref().unwrap().0, source);
     app.confirm(&ctx, pending);
     settle(&mut app, &ctx)?;
     assert_ne!(std::fs::read(target)?, old);

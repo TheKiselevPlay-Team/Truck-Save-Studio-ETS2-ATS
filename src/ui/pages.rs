@@ -50,6 +50,7 @@ impl Studio {
                         );
                         if entry(ui, &p.name, &detail, self.i.p == Some(n), &p.path) {
                             self.i.p = Some(n);
+                            self.i.tuning = Default::default();
                             self.reader.clear_preview();
                             self.i.slot = None;
                             self.save = None;
@@ -120,6 +121,7 @@ impl Studio {
                             &s.path,
                         ) {
                             self.i.slot = Some(n);
+                            self.i.tuning = Default::default();
                             self.reader.clear_preview();
                             self.i.validated = false;
                             self.i.compare_index = 0;
@@ -253,7 +255,7 @@ impl Studio {
     }
     pub(super) fn select_vehicle(&mut self, s: &Save, v: &Vehicle) {
         self.i.selected = v.id.clone();
-        self.i.tuning = Default::default();
+        self.i.tuning.clear_sections();
         self.i.all = false;
         let d = &s.file.doc;
         self.i.km = d
@@ -407,8 +409,6 @@ impl Studio {
                     }
                 });
             }
-            ui.separator();
-            self.tuning_panel(ui, s, v);
         });
     }
     pub(super) fn profile(&mut self, ui: &mut Ui) {

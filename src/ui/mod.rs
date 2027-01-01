@@ -240,6 +240,7 @@ impl Studio {
                 self.backups = b
             }
             Ok(Reply::Loaded(s, w, page)) => {
+                self.i.tuning.sync_recipient(&s);
                 if self.map_names.mods != s.active_mods {
                     self.map_names = Default::default();
                 }
@@ -273,7 +274,8 @@ impl Studio {
                         }
                         self.backups.insert(0, *b);
                         let selected = self.i.selected.clone();
-                        self.load_slot(ctx, self.i.page);
+                        self.i.tuning.reset_target();
+                        self.load_target(ctx);
                         self.i.selected = selected;
                         self.notice = "tSaved".into();
                     } else {
@@ -376,16 +378,18 @@ impl Studio {
                             Pending::Edit(plan) => {
                                 btn = format!("{} • {}", t("apply"), t(&plan.operation_name));
                                 ui.strong(t(&plan.operation_name));
+                                if let Some((path, vehicle)) = &plan.tuning_source {
+                                    ui.strong(t("tDonor"));
+                                    ui.label(self.tuning_label(path, vehicle))
+                                        .on_hover_text(path.display().to_string());
+                                    ui.strong(t("tTarget"));
+                                    if let Some(c) = plan.changes.first() {
+                                        ui.label(self.tuning_label(&plan.path, &c.object_id));
+                                    }
+                                }
                                 ui.label(plan.path.display().to_string());
                                 if let Some(path) = &plan.map_source {
                                     label(ui, t("roadsFrom"), path.display());
-                                }
-                                if let Some((path, vehicle)) = &plan.tuning_source {
-                                    ui.label(format!(
-                                        "{} · {vehicle}\n{}",
-                                        t("tDonor"),
-                                        path.display()
-                                    ));
                                 }
                                 for v in &plan.warnings {
                                     ui.colored_label(
@@ -660,6 +664,7 @@ impl Studio {
                         }
                         if response.on_hover_text(t(key)).clicked() {
                             if i == 1 || i == 2 {
+                                self.i.tuning.reset_vehicles();
                                 self.i.filter = usize::from(self.save.as_ref().is_some_and(|s| {
                                     s.vehicles.iter().any(|v| v.owned && v.trailer == (i == 2))
                                 }));
@@ -685,7 +690,7 @@ impl Studio {
         match self.i.page {
             0 => self.selection(ui),
             3 | 4 if self.save.is_none() => self.slot_picker(ui),
-            1..=5 if self.save.is_none() => {
+            5 if self.save.is_none() => {
                 card(ui, |ui| {
                     ui.label(t("select"));
                     if primary(ui, t("home")) {
@@ -693,7 +698,7 @@ impl Studio {
                     }
                 });
             }
-            1 | 2 => self.fleet(ui),
+            1 | 2 => self.fleet_page(ui),
             3 => self.profile(ui),
             4 => self.map(ui),
             5 => self.jobs(ui),
@@ -797,7 +802,7 @@ impl eframe::App for Studio {
                             && self.c.last_game != g
                         {
                             self.c.last_game = g;
-                            if !matches!(self.i.page, 3 | 4 | 10 | updates::PAGE) {
+                            if !matches!(self.i.page, 1..=4 | 10 | updates::PAGE) {
                                 self.i.page = 0;
                             }
                             self.refresh(ctx)

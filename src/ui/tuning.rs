@@ -2,117 +2,329 @@ use super::*;
 use std::collections::BTreeSet;
 use truck_save_studio::operation::{Vehicle, tuning as parts};
 
+type Location = (Option<usize>, Option<usize>);
+
 #[derive(Default)]
 pub(super) struct Picker {
-    pub(super) location: Option<(Option<usize>, Option<usize>)>,
+    location: Location,
     donor: Option<Arc<Save>>,
     from: String,
+    source_query: String,
+    target_query: String,
     selected: BTreeSet<String>,
 }
 impl Picker {
     pub(super) fn loaded(&mut self, source: Arc<Save>) {
-        self.from.clear();
-        self.selected.clear();
+        self.reset_vehicles();
         self.donor = Some(source);
+    }
+    pub(super) fn sync_recipient(&mut self, target: &Arc<Save>) {
+        if self
+            .donor
+            .as_ref()
+            .is_some_and(|d| d.file.path == target.file.path)
+        {
+            if self
+                .donor
+                .as_ref()
+                .is_some_and(|d| d.file.hash != target.file.hash)
+            {
+                self.reset_vehicles();
+            }
+            self.donor = Some(target.clone());
+        }
+    }
+    pub(super) fn reset_vehicles(&mut self) {
+        self.from.clear();
+        self.source_query.clear();
+        self.reset_target();
+    }
+    pub(super) fn reset_target(&mut self) {
+        self.target_query.clear();
+        self.selected.clear();
+    }
+    pub(super) fn clear_sections(&mut self) {
+        self.selected.clear();
     }
 }
 
-impl Studio {
-    pub(super) fn tuning_panel(&mut self, ui: &mut Ui, s: &Save, v: &Vehicle) {
-        let t = self.tr();
-        ui.heading(t("tuning"));
-        ui.weak(t("tHelp"));
-        ui.strong(t("tDonor"));
-        let prev = self.i.tuning.location.unwrap_or((self.i.p, self.i.slot));
-        let loc = ui
-            .push_id("donor", |ui| self.choose_slot(ui, prev.0, prev.1))
-            .inner;
-        if self.i.tuning.location != Some(loc) {
-            self.i.tuning = Picker {
-                location: Some(loc),
-                ..Default::default()
-            };
-        }
-        let Some(p) = loc.0.and_then(|i| self.scan.profiles.get(i)) else {
-            return;
-        };
-        let Some(slot) = loc.1.and_then(|i| p.slots.get(i)) else {
-            return;
-        };
-        let Some(target) = self.save.clone() else {
-            return;
-        };
-        if self.i.tuning.donor.is_none() {
-            if slot.path.join("game.sii") == s.file.path {
-                self.i.tuning.loaded(target.clone());
-            } else {
-                if ui.button(t("tLoad")).clicked() {
-                    let profile = p.path.clone();
-                    let path = slot.path.clone();
-                    let game = s.game;
-                    self.start(ui.ctx(), "load", move || {
-                        Ok(Reply::Donor(Arc::new(Save::load(game, &profile, &path)?)))
-                    });
-                }
-                return;
-            }
-        }
-        let picker = &mut self.i.tuning;
-        let Some(source) = picker.donor.clone() else {
-            return;
-        };
-        if !source.supported() || source.version != s.version {
-            ui.colored_label(ui.visuals().warn_fg_color, t("tMismatch"));
-            return;
-        }
-        let vehicles = source
-            .vehicles
-            .iter()
-            .filter(|x| {
-                x.owned
-                    && x.trailer == v.trailer
-                    && !x.model.is_empty()
-                    && x.model == v.model
-                    && (source.file.path != s.file.path || x.id != v.id)
-            })
-            .collect::<Vec<_>>();
-        let Some(first) = vehicles.first() else {
-            ui.weak(format!("{}  {}", t("tNoMatch"), v.model));
-            return;
-        };
-        let title = |x: &Vehicle| {
-            format!(
-                "{}  {}  {}  {}  {}",
-                x.model,
-                x.plate,
-                x.garage,
-                if x.current { t("current") } else { "" },
-                x.id
-            )
-        };
-        let current = vehicles
-            .iter()
-            .copied()
-            .find(|x| x.id == picker.from)
-            .unwrap_or(first);
-        let mut from = current.id.clone();
-        ComboBox::from_id_salt("donorVehicle")
-            .width(ui.available_width())
-            .truncate()
-            .selected_text(title(current))
-            .show_ui(ui, |ui| {
-                for x in &vehicles {
-                    ui.selectable_value(&mut from, x.id.clone(), title(x));
+fn vehicle_list(
+    ui: &mut Ui,
+    t: &Tr,
+    vehicles: &[&Vehicle],
+    query: &mut String,
+    selected: &str,
+) -> Option<String> {
+    let mut choice = None;
+    ui.add(
+        TextEdit::singleline(query)
+            .desired_width(ui.available_width())
+            .hint_text(t("search")),
+    );
+    let q = query.trim().to_lowercase();
+    let filtered = vehicles
+        .iter()
+        .filter(|v| {
+            q.is_empty()
+                || format!("{} {} {} {}", v.model, v.plate, v.garage, v.id)
+                    .to_lowercase()
+                    .contains(&q)
+        })
+        .collect::<Vec<_>>();
+    if filtered.is_empty() {
+        ui.weak(t("empty"));
+    } else {
+        ScrollArea::vertical()
+            .max_height(144.)
+            .auto_shrink([false, true])
+            .show_rows(ui, 44., filtered.len(), |ui, rows| {
+                for i in rows {
+                    let v = filtered[i];
+                    let text = [
+                        v.model.as_str(),
+                        v.plate.as_str(),
+                        v.garage.as_str(),
+                        if v.current { t("current") } else { "" },
+                        v.id.as_str(),
+                    ]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                    let response = ui.add_sized(
+                        [ui.available_width(), 44.],
+                        Button::new(text.as_str())
+                            .selected(v.id == selected)
+                            .truncate(),
+                    );
+                    if response.on_hover_text(text).clicked() {
+                        choice = Some(v.id.clone());
+                    }
                 }
             });
-        if picker.from != from {
-            picker.selected.clear();
-            picker.from = from.clone();
+    }
+    choice
+}
+
+impl Studio {
+    pub(super) fn fleet_page(&mut self, ui: &mut Ui) {
+        let t = self.tr();
+        ui.strong(t("tuning"));
+        ui.weak(t("tHelp"));
+        if ui.available_width() >= 780. {
+            ui.columns(2, |cols| {
+                self.source_card(&mut cols[0]);
+                self.target_card(&mut cols[1]);
+            });
+        } else {
+            self.source_card(ui);
+            ui.add_space(6.);
+            self.target_card(ui);
         }
-        let Some(src) = vehicles.into_iter().find(|x| x.id == from) else {
+        ui.add_space(8.);
+        if let Some(source) = self.i.tuning.donor.clone() {
+            if let Some(target) = self.save.clone() {
+                self.tuning_panel(ui, target, source);
+            }
+        } else if self.save.is_some() {
+            self.fleet(ui);
+        }
+    }
+
+    fn source_card(&mut self, ui: &mut Ui) {
+        let t = self.tr();
+        ui.push_id("source", |ui| {
+            card(ui, |ui| {
+                ui.heading(t("tDonor"));
+                let prev = self.i.tuning.location;
+                let loc = self.choose_slot(ui, prev.0, prev.1);
+                if loc != prev {
+                    self.i.tuning = Picker {
+                        location: loc,
+                        ..Default::default()
+                    };
+                }
+                let Some(p) = loc.0.and_then(|i| self.scan.profiles.get(i)) else {
+                    return;
+                };
+                let Some(slot) = loc.1.and_then(|i| p.slots.get(i)) else {
+                    return;
+                };
+                let Some(source) = self.i.tuning.donor.clone() else {
+                    if primary(ui, t("tLoad")) {
+                        if let Some(s) = &self.save
+                            && slot.path.join("game.sii") == s.file.path
+                        {
+                            self.i.tuning.loaded(s.clone());
+                        } else {
+                            let profile = p.path.clone();
+                            let path = slot.path.clone();
+                            let game = self.c.last_game;
+                            self.start(ui.ctx(), "load", move || {
+                                Ok(Reply::Donor(Arc::new(Save::load(game, &profile, &path)?)))
+                            });
+                        }
+                    }
+                    return;
+                };
+                if ui.button(t("tClose")).clicked() {
+                    self.i.tuning = Picker::default();
+                    return;
+                }
+                if !source.supported() {
+                    ui.weak(t("tMismatch"));
+                    return;
+                }
+                let vehicles = source
+                    .vehicles
+                    .iter()
+                    .filter(|x| x.owned && x.trailer == (self.i.page == 2) && !x.model.is_empty())
+                    .collect::<Vec<_>>();
+                let picker = &mut self.i.tuning;
+                if let Some(id) =
+                    vehicle_list(ui, &t, &vehicles, &mut picker.source_query, &picker.from)
+                    && id != picker.from
+                {
+                    picker.from = id;
+                    picker.reset_target();
+                }
+            })
+        });
+    }
+
+    pub(super) fn choose_target(&mut self, loc: Location) {
+        if loc != (self.i.p, self.i.slot) {
+            let mut picker = std::mem::take(&mut self.i.tuning);
+            picker.reset_target();
+            self.select_slot(loc.0, loc.1);
+            self.i.selected.clear();
+            self.i.tuning = picker;
+        }
+    }
+    pub(super) fn load_target(&mut self, ctx: &Context) {
+        let picker = std::mem::take(&mut self.i.tuning);
+        self.load_slot(ctx, self.i.page);
+        self.i.tuning = picker;
+    }
+    fn target_card(&mut self, ui: &mut Ui) {
+        let t = self.tr();
+        ui.push_id("target", |ui| {
+            card(ui, |ui| {
+                ui.heading(t("tTarget"));
+                let loc = self.choose_slot(ui, self.i.p, self.i.slot);
+                self.choose_target(loc);
+                let Some(target) = self.save.clone() else {
+                    if loc.1.is_some() && primary(ui, t("tLoadTarget")) {
+                        self.load_target(ui.ctx());
+                    }
+                    return;
+                };
+                if !target.supported() {
+                    ui.weak(t("schema"));
+                    return;
+                }
+                let Some(source) = self.i.tuning.donor.clone() else {
+                    ui.weak(t("tReady"));
+                    return;
+                };
+                if target.version != source.version {
+                    ui.weak(t("tMismatch"));
+                    return;
+                }
+                let picker = &mut self.i.tuning;
+                let from = source.vehicles.iter().find(|v| v.id == picker.from);
+                let vehicles = target
+                    .vehicles
+                    .iter()
+                    .filter(|v| {
+                        v.owned
+                            && v.trailer == (self.i.page == 2)
+                            && !v.model.is_empty()
+                            && from.is_none_or(|x| {
+                                x.model == v.model
+                                    && (source.file.path != target.file.path || v.id != x.id)
+                            })
+                    })
+                    .collect::<Vec<_>>();
+                ui.weak(t("tTargetHint"));
+                if vehicles.is_empty()
+                    && let Some(x) = from
+                {
+                    ui.weak(format!("{}  {}", t("tNoMatch"), x.model));
+                    return;
+                }
+                if let Some(id) = vehicle_list(
+                    ui,
+                    &t,
+                    &vehicles,
+                    &mut picker.target_query,
+                    &self.i.selected,
+                ) && id != self.i.selected
+                    && let Some(v) = vehicles.iter().find(|v| v.id == id)
+                {
+                    self.select_vehicle(&target, v);
+                }
+            })
+        });
+    }
+
+    pub(super) fn tuning_label(&self, path: &Path, vehicle: &str) -> String {
+        let Some(profile) = self
+            .scan
+            .profiles
+            .iter()
+            .find(|p| p.slots.iter().any(|s| path.parent() == Some(&s.path)))
+        else {
+            return format!("{} · {vehicle}", path.display());
+        };
+        let slot = path.parent().map(leaf).unwrap_or_default();
+        let v = self
+            .save
+            .iter()
+            .chain(self.i.tuning.donor.iter())
+            .find(|s| s.file.path == path)
+            .and_then(|s| s.vehicles.iter().find(|v| v.id == vehicle));
+        let model = v
+            .map(|v| format!("{} {}", v.model, v.plate))
+            .unwrap_or_default();
+        format!(
+            "{}{} / {slot} · {model} · {vehicle}",
+            profile.name,
+            if profile.cloud { " · Steam Cloud" } else { "" }
+        )
+    }
+
+    fn tuning_panel(&mut self, ui: &mut Ui, target: Arc<Save>, source: Arc<Save>) {
+        let t = self.tr();
+        if !source.supported() || !target.supported() || source.version != target.version {
+            return;
+        }
+        let trailer = self.i.page == 2;
+        let Some(src) = source
+            .vehicles
+            .iter()
+            .find(|x| x.id == self.i.tuning.from && x.owned && x.trailer == trailer)
+        else {
+            ui.weak(t("tPickSource"));
             return;
         };
-        let (dest, available) = match (parts::sections(s, v), parts::sections(&source, src)) {
+        let Some(v) = target.vehicles.iter().find(|x| {
+            x.id == self.i.selected
+                && x.owned
+                && x.trailer == trailer
+                && x.model == src.model
+                && (source.file.path != target.file.path || x.id != src.id)
+        }) else {
+            ui.weak(t("tPickTarget"));
+            return;
+        };
+        ui.strong(format!(
+            "{}   →   {}",
+            self.tuning_label(&source.file.path, &src.id),
+            self.tuning_label(&target.file.path, &v.id)
+        ));
+        let picker = &mut self.i.tuning;
+        let (dest, available) = match (parts::sections(&target, v), parts::sections(&source, src)) {
             (Ok(a), Ok(b)) => (a, b),
             (Err(e), _) | (_, Err(e)) => {
                 ui.colored_label(
@@ -155,12 +367,11 @@ impl Studio {
             }
         }
         ui.weak(t("tReplace"));
-        if ui
-            .add_enabled(!picker.selected.is_empty(), Button::new(t("tPreview")))
-            .clicked()
-        {
+        let response = ui.add_enabled(!picker.selected.is_empty(), Button::new(t("tPreview")));
+        if response.clicked() {
             let selected = picker.selected.clone();
             let id = v.id.clone();
+            let from = src.id.clone();
             self.start(ui.ctx(), "preview", move || {
                 Ok(Reply::Plan(Arc::new(parts::plan(
                     &target, &id, &source, &from, &selected,

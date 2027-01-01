@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.7.1 — 1 января 2027
+
+### Что нового
+- В «Грузовиках» и «Прицепах» появились две панели для клонирования тюнинга. Выберите профиль и сохранение источника и получателя в любом порядке, без перехода на главную.
+- В каждом списке техники есть поиск по модели, номеру, гаражу и ID. После выбора донора у получателя показываются подходящие машины той же модели.
+- Перед подтверждением видны оба профиля, сохранения и направление переноса. При смене получателя источник сохраняется, а разделы тюнинга нужно отметить заново.
+
+### What's new
+- Trucks and Trailers now have separate source and recipient panels for cloning tuning. Pick both profiles and saves in either order without going back to Home.
+- Search each vehicle list by model, plate, garage or ID. Selecting a donor filters the recipient list to matching vehicles of the same model.
+- Review both profiles, saves and the transfer direction before confirming. Changing the recipient keeps the donor and clears the selected sections.
+
 ## 0.7.0 — 1 января 2027
 
 ### Что нового
