@@ -531,6 +531,16 @@ impl Save {
                             .is_some_and(|(_, c)| c == spec.country)
                     });
                     let new = spec.encode(self.game, v.trailer, known)?;
+                    if self.game == Game::Ets2 && spec.country == "russia" {
+                        if !plates::missing_russian_glyphs(&spec.text).is_empty() && spec.custom {
+                            plan.warnings.push("lpRuModFont".into());
+                        }
+                        if plates::needs_letter_fix(old)
+                            && plates::display(old) == plates::display(&new)
+                        {
+                            plan.warnings.push("lpRuEncoding".into());
+                        }
+                    }
                     if spec.needs_mod(self.game) {
                         plan.warnings.push("lpMod".into());
                     }

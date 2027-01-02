@@ -203,7 +203,7 @@ impl Studio {
                     &t,
                     &mut self.i.plate,
                     s,
-                    v.trailer,
+                    v,
                     self.c.language == "ru",
                     std::mem::take(&mut self.i.reveal_plate),
                 ) {
@@ -314,11 +314,12 @@ fn plate_editor(
     t: &Tr,
     p: &mut Plate,
     s: &Save,
-    trailer: bool,
+    vehicle: &Vehicle,
     ru: bool,
     reveal: bool,
 ) -> bool {
     let game = s.game;
+    let trailer = vehicle.trailer;
     let title = |id: &str| location(t, game, id, ru);
     let mut id = p.country.clone();
     ui.label(t(if game == Game::Ats {
@@ -360,6 +361,9 @@ fn plate_editor(
     }
     if game == Game::Ets2 && id == "russia" {
         russian_plate(ui, t, p, trailer, reveal || country_changed);
+        if plates::needs_letter_fix(&vehicle.plate) {
+            ui.label(t("lpRuRepair"));
+        }
     } else {
         standard_plate(ui, t, p, game, trailer, title);
     }
@@ -574,6 +578,13 @@ fn russian_plate(ui: &mut Ui, t: &Tr, p: &mut Plate, trailer: bool, reveal: bool
         );
     });
     if p.custom {
+        let missing = plates::missing_russian_glyphs(&p.text);
+        if !missing.is_empty() {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!("{} «{missing}»", t("lpRuMissing")),
+            );
+        }
         ui.weak(t("lpRuFont"));
     }
     ui.weak(t(if p.custom {

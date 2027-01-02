@@ -286,8 +286,8 @@ impl Studio {
         }
         .unwrap_or(0);
         self.i.plate = plates::Plate::read(s.game, v.trailer, &v.plate);
-        if self.i.plate.country == "russia" && !self.i.plate.custom {
-            self.i.plate.text = plates::russian_letters(&self.i.plate.text);
+        if s.game == Game::Ets2 && self.i.plate.country == "russia" {
+            self.i.plate.text = plates::russian_caption(&self.i.plate.text);
         }
         self.i.reveal_plate = true;
         self.i.fuel = 100;

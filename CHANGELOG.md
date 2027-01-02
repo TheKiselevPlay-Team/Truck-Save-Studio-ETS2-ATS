@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.10 — 2 января 2027
+
+### Что нового
+- Исправлена запись российских номеров грузовиков и прицепов в «Свободном вводе». Редактор принимает русские буквы и записывает 12 стандартных букв серии символами из шрифта ETS2.
+- Если на старом номере пропали буквы, откройте «Номерной знак», нажмите «Изменить номер» и подтвердите исправление. Повторный ввод не нужен. Регион сохраняется.
+- Редактор перечисляет символы, которых нет в стандартном шрифте. Для них нужен совместимый мод. Запись проверена на сохранениях, отображение в игре пока не проверено.
+
+### What's new
+- Fixed missing letters on Russian truck and trailer plates in Custom text. The editor accepts Cyrillic input and saves the 12 standard series letters using matching glyphs from the ETS2 font.
+- To repair a previously saved plate, open License plate, click Change plate and confirm. No retyping is required. The region code is preserved.
+- The editor lists characters missing from the stock font. Those require a compatible mod. Save data has been checked, but the in-game display has not yet been verified.
+
 ## 0.9.9 — 2 января 2027
 
 ### Что нового

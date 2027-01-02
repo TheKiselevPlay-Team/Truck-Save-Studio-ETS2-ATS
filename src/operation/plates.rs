@@ -273,6 +273,45 @@ fn russian_region(s: &str) -> bool {
     (2..=3).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
 }
 
+// Keep Latin words intact if the number contains letters outside the Russian series.
+pub fn russian_caption(text: &str) -> String {
+    if text
+        .chars()
+        .any(|c| c.is_ascii_alphabetic() && !LATIN_SERIES.contains(c))
+    {
+        text.to_owned()
+    } else {
+        russian_letters(text)
+    }
+}
+
+// Additional glyphs in the stock ETS2 russia.font are D, space and digits.
+pub fn missing_russian_glyphs(text: &str) -> String {
+    let mut missing = String::new();
+    for c in normalize(text).chars() {
+        if !c.is_ascii_digit()
+            && !LATIN_SERIES.contains(c)
+            && !matches!(c, ' ' | 'D')
+            && !missing.contains(c)
+        {
+            missing.push(c);
+        }
+    }
+    missing
+}
+
+pub fn needs_letter_fix(value: &str) -> bool {
+    value
+        .trim_matches('"')
+        .strip_suffix("|russia")
+        .is_some_and(|s| {
+            decode_letters(&plain_text(s))
+                .to_uppercase()
+                .chars()
+                .any(|c| RU_SERIES.contains(c))
+        })
+}
+
 fn russian_columns(raw: &str) -> Option<(String, String)> {
     let (number, region) = raw.split_once("<ret>")?;
     let code = readable(region).trim().to_owned();
@@ -287,23 +326,7 @@ pub fn display(value: &str) -> String {
     let (flag, s) = strip_flag(s);
     let mut text = readable(&s.replace("<ret>", " ")).trim().to_owned();
     if id == "russia" {
-        text = decode_letters(&text).into_owned();
-        let compact = text.replace(' ', "");
-        if compact.is_ascii()
-            && matches!(compact.len(), 6 | 8 | 9)
-            && compact[6..].bytes().all(|c| c.is_ascii_digit())
-            && [RU_TRUCK, RU_TRAILER].iter().any(|mask| {
-                mask.chars().zip(compact.chars()).all(|(m, c)| {
-                    if m == 'A' {
-                        LATIN_SERIES.contains(c)
-                    } else {
-                        c.is_ascii_digit()
-                    }
-                })
-            })
-        {
-            text = russian_letters(&text);
-        }
+        text = russian_caption(&decode_letters(&text));
     }
     if id == "france"
         && let Some((_, tail)) = s.split_once("/lp/france/")
@@ -386,13 +409,15 @@ impl Plate {
             return p;
         }
         let plain = readable(raw);
-        let mut text = if russian && !plain.is_ascii() {
-            plain.trim().to_uppercase()
-        } else {
-            normalize(plain.trim())
-        };
+        if russian {
+            // A custom plate without a region has no <ret> column. Its trailing
+            // digits belong to the text even when it resembles a standard plate.
+            p.text = plain.trim().to_uppercase();
+            p.custom = true;
+            return p;
+        }
+        let mut text = normalize(plain.trim());
         let len = match id {
-            "russia" => 6,
             "belarus" => 6,
             "kazakhstan" => {
                 if trailer {
@@ -423,9 +448,7 @@ impl Plate {
             } else {
                 p.custom = true;
                 p.region.clear();
-                if !russian || plain.is_ascii() {
-                    p.text = normalize(plain_text(raw).trim());
-                }
+                p.text = normalize(plain_text(raw).trim());
             }
         }
         p
@@ -446,7 +469,7 @@ impl Plate {
                 self.region.is_empty() || russian_region(&self.region),
                 "lpRegionError"
             );
-            return Ok(text);
+            return Ok(normalize(&text));
         }
         let text = normalize(self.text.trim());
         if russian {

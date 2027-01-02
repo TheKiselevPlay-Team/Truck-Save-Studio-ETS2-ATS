@@ -553,6 +553,49 @@ fn russian_plate_region_is_editable_below_the_flag_in_both_fleets() -> Result<()
 }
 
 #[test]
+fn resave_russian_custom_plates_without_retyping() -> Result<()> {
+    for (page, kind, ru, ascii) in [
+        (1, "vehicle : .a", "РР0123Т", "PP0123T"),
+        (2, "trailer : .tr", "ТТ018М", "TT018M"),
+    ] {
+        let tmp = tempfile::tempdir()?;
+        let ctx = Context::default();
+        let mut app = tuning_studio(tmp.path(), &ctx)?;
+        let path = app.scan.profiles[0].slots[0].path.join("game.sii");
+        let data = std::fs::read_to_string(&path)?;
+        let start = data.find(kind).unwrap();
+        let field = start + data[start..].find(" license_plate: ").unwrap();
+        let end = field + data[field..].find('\n').unwrap();
+        let old = format!(
+            "{} license_plate: \"<font xscale=0.8 yscale=0.8><align right=96>{ru}</align><ret><align left=104><sup>01</sup></align></font>|russia\"{}",
+            &data[..field],
+            &data[end..]
+        );
+        std::fs::write(&path, &old)?;
+        app.i.page = page;
+        app.choose_target((Some(0), Some(0)));
+        app.i.service = Some("license_plate");
+        app.load_target(&ctx);
+        settle(&mut app, &ctx)?;
+        ui_frame(&mut app, &ctx, vec![]);
+        assert_eq!(app.i.plate.text, ru);
+        press(&mut app, &ctx, "lpSave")?;
+        let plan = app.pending.take().expect("letter repair preview");
+        let Pending::Edit(edit) = &plan else {
+            panic!("expected edit")
+        };
+        assert!(edit.warnings.iter().any(|s| s == "lpRuEncoding"));
+        app.confirm(&ctx, plan);
+        settle(&mut app, &ctx)?;
+        assert_eq!(std::fs::read_to_string(&path)?, old.replace(ru, ascii));
+        assert_eq!(app.i.plate.text, ru);
+        assert_eq!(app.i.plate.region, "01");
+        assert_eq!(app.backups.len(), 1);
+    }
+    Ok(())
+}
+
+#[test]
 fn typing_cyrillic_directly_on_the_plate_keeps_focus_and_region() -> Result<()> {
     for page in [1, 2] {
         let tmp = tempfile::tempdir()?;

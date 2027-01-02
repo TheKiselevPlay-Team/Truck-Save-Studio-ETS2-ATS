@@ -32,6 +32,55 @@ fn catalog_round_trip_for_both_vehicle_types() -> Result<()> {
 }
 
 #[test]
+fn stock_russian_glyphs_in_free_text_and_old_saves() -> Result<()> {
+    let game = Game::Ets2;
+    assert!(missing_russian_glyphs(RU_SERIES).is_empty());
+    assert_eq!(missing_russian_glyphs("ЖЖА-Ё8D"), "Ж-Ё");
+    assert!(!needs_letter_fix("КК|poland"));
+    assert!(!needs_letter_fix("K345EK|russia"));
+    for trailer in [false, true] {
+        for (text, ascii) in [
+            ("ТТ018М", "TT018M"),
+            ("хХ0011у", "XX0011Y"),
+            (RU_SERIES, "ABEKMHOPCTYX"),
+        ] {
+            let mut p = Plate::free("russia", text);
+            for region in ["", "01", "197"] {
+                p.region = region.into();
+                let encoded = p.encode(game, trailer, false)?;
+                assert!(encoded.contains(ascii) && encoded.is_ascii());
+                assert!(!needs_letter_fix(&encoded));
+                let raw = encoded.trim_matches('"');
+                for old in [
+                    raw.replace(ascii, &text.to_uppercase()),
+                    raw.replace(
+                        ascii,
+                        &text
+                            .to_uppercase()
+                            .bytes()
+                            .map(|b| {
+                                if b.is_ascii() {
+                                    char::from(b).to_string()
+                                } else {
+                                    format!("\\x{b:02x}")
+                                }
+                            })
+                            .collect::<String>(),
+                    ),
+                ] {
+                    assert!(needs_letter_fix(&old));
+                    let read = Plate::read(game, trailer, &old);
+                    assert_eq!(read.region, region);
+                    assert_eq!(read.encode(game, trailer, false)?, encoded);
+                    assert_eq!(display(&old), display(&encoded));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn russian_letters_in_custom_text_and_stock_templates() -> Result<()> {
     let game = Game::Ets2;
     assert_eq!(RU_ALPHABET.chars().count(), 33);
@@ -50,7 +99,8 @@ fn russian_letters_in_custom_text_and_stock_templates() -> Result<()> {
                 p.region = region.into();
                 let raw = p.encode(game, trailer, false)?;
                 let read = Plate::read(game, trailer, raw.trim_matches('"'));
-                assert_eq!(read.text, word.to_uppercase());
+                assert_eq!(read.text, normalize(word));
+                assert_eq!(russian_caption(&read.text), word.to_uppercase());
                 assert_eq!(read.region, region);
                 assert!(display(&raw).contains(&word.to_uppercase()));
                 assert_eq!(read.encode(game, trailer, false)?, raw);
