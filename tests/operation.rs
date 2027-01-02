@@ -2,6 +2,77 @@ use std::fs;
 use truck_save_studio::{config::Game, operation::*, sii::*};
 
 #[test]
+fn trailer_job_distance_uses_the_matching_log_even_without_an_odometer() -> anyhow::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let profile = tmp.path().join("profiles/p");
+    let slot = profile.join("save/1");
+    fs::create_dir_all(&slot)?;
+    fs::write(
+        slot.join("info.sii"),
+        "SiiNunit\n{\nsave_container : .i {\n version: 105\n info_version: 1\n dependencies: 0\n}\n}",
+    )?;
+    let data = include_str!("fixtures/sample_truck_game.sii")
+        .replace(" trailers: 1", " trailers: 2")
+        .replace(
+            " trailers[0]: .tr",
+            " trailers[0]: .tr
+ trailers[1]: .extra
+ trailer_utilization_logs: 2
+ trailer_utilization_logs[0]: .log1
+ trailer_utilization_logs[1]: .log2",
+        )
+        .replace(
+            "bank : .b {",
+            "trailer : .extra {
+ chassis_wear: 0
+}
+trailer_utilization_log : .log2 {
+ entries: 1
+ entries[0]: .recent
+ total_driven_distance_km: 231
+ total_transported_cargoes: 5
+ total_transported_weight: &487802e0
+}
+trailer_utilization_log : .log1 {
+ total_driven_distance_km: 101
+}
+trailer_utilization_log_entry : .recent {
+ distance: 50
+}
+bank : .b {",
+        );
+    let load = |text: &str| {
+        fs::write(slot.join("game.sii"), text)?;
+        Save::load(Game::Ats, &profile, &slot)
+    };
+    let save = load(&data)?;
+    let ids = [".extra".into()];
+    assert_eq!(save.trailer_job_km(".extra"), Some(231));
+    assert_eq!(save.trailer_job_km(".tr"), Some(101));
+    let plan = save.plan(&ids, Request::Mileage(59000))?;
+    assert_eq!(
+        std::str::from_utf8(plan.preview())?,
+        data.replace(
+            "total_driven_distance_km: 231",
+            "total_driven_distance_km: 59000"
+        )
+    );
+    assert!(save.plan(&ids, Request::OdometerOnly(1)).is_err());
+    for bad in [
+        data.replace("trailer_utilization_logs: 2", "trailer_utilization_logs: 1"),
+        data.replace("[0]: .log1", "[0]: .log2"),
+        data.replace(": .log2 {", ": .missing {"),
+        data.replace("trailer_utilization_log : .log2", "profit_log : .log2"),
+        data.replace("total_driven_distance_km: 231", "odometer: 231"),
+    ] {
+        let save = load(&bad)?;
+        assert_eq!(save.trailer_job_km(".extra"), None);
+        assert!(save.plan(&ids, Request::Mileage(100)).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn mileage_counts_recent_trips_once_and_uses_the_correct_log() -> anyhow::Result<()> {
     let tmp = tempfile::tempdir()?;
     let profile = tmp.path().join("profiles/p");

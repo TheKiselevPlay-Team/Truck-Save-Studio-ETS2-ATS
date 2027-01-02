@@ -269,11 +269,19 @@ impl Studio {
         self.i.sync_mileage = self.i.garage_km.is_some();
         self.i.all = false;
         let d = &s.file.doc;
-        self.i.km = d
-            .find_unit(&v.id)
-            .and_then(|u| d.find_field(u, "odometer"))
-            .and_then(|x| x.parse().ok())
-            .unwrap_or(0);
+        self.i.trailer_job_km = if v.trailer && v.owned {
+            s.trailer_job_km(&v.id)
+        } else {
+            None
+        };
+        self.i.km = if v.trailer {
+            self.i.trailer_job_km
+        } else {
+            d.find_unit(&v.id)
+                .and_then(|u| d.find_field(u, "odometer"))
+                .and_then(|x| x.parse().ok())
+        }
+        .unwrap_or(0);
         self.i.plate = plates::Plate::read(s.game, v.trailer, &v.plate);
         if self.i.plate.country == "russia" && !self.i.plate.custom {
             self.i.plate.text = plates::russian_letters(&self.i.plate.text);
@@ -331,7 +339,16 @@ impl Studio {
                 self.service_controls(ui, s, v);
                 ui.separator();
             }
+            if v.trailer
+                && let Some(km) = self.i.trailer_job_km
+            {
+                property(ui, &t, "total_driven_distance_km", &km.to_string());
+            }
             for (k, x) in d.values(u) {
+                if v.trailer && matches!(k, "odometer" | "integrity_odometer" | "trip_distance_km")
+                {
+                    continue;
+                }
                 if matches!(
                     k,
                     "odometer"

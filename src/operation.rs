@@ -486,10 +486,17 @@ impl Save {
                 }
                 Request::Mileage(n) | Request::OdometerOnly(n) => {
                     ensure!(*n < 100_000_000, "odometer");
+                    if v.trailer {
+                        ensure!(matches!(request, Request::Mileage(_)), "selection");
+                        let (log, old, _) = mileage::trailer_distance(d, player, &owned, id)
+                            .context("trailerLogMissing")?;
+                        plan.change(log, mileage::JOB_KM, old, &n.to_string());
+                        continue;
+                    }
                     let old = d.find_field(u, "odometer").context("odometer")?;
                     old.parse::<u32>()?;
                     plan.change(u, "odometer", old, &n.to_string());
-                    if !v.trailer && matches!(request, Request::Mileage(_)) {
+                    if matches!(request, Request::Mileage(_)) {
                         if d.find_field(player, "truck_profit_logs").is_some() {
                             mileage::TruckLog::read(d, player, &owned, id)
                                 .context("garageLogMissing")?

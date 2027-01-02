@@ -645,7 +645,9 @@ fn vehicle_service_tabs_save_to_the_selected_vehicle() -> Result<()> {
     let mut app = tuning_studio(tmp.path(), &ctx)?;
     app.i.page = 1;
     let path = app.scan.profiles[0].slots[0].path.join("game.sii");
-    let text=std::fs::read_to_string(&path)?.replace("trailer : .tr {","trailer : .tr {\n odometer: 42\n integrity_odometer: 100\n trailer_body_wear_unfixable: 0.5");
+    let text=std::fs::read_to_string(&path)?
+        .replace(" trailers[0]: .tr", " trailers[0]: .tr\n trailer_utilization_logs: 1\n trailer_utilization_logs[0]: .tr_log")
+        .replace("trailer : .tr {","trailer_utilization_log : .tr_log {\n entries: 0\n total_driven_distance_km: 347\n total_transported_cargoes: 7\n total_transported_weight: 52700\n}\ntrailer : .tr {\n odometer: 42\n integrity_odometer: 100\n trailer_body_wear_unfixable: 0.5");
     std::fs::write(&path, text)?;
     let apply = |app: &mut Studio| -> Result<()> {
         let pending = app
@@ -679,12 +681,21 @@ fn vehicle_service_tabs_save_to_the_selected_vehicle() -> Result<()> {
         text.contains("trailer_body_wear_unfixable: 0\n")
             && text.contains("engine_wear_unfixable: 0.15")
     );
-    press(&mut app, &ctx, "odometer")?;
+    assert!(press(&mut app, &ctx, "odometer").is_err());
+    press(&mut app, &ctx, "total_driven_distance_km")?;
+    assert_eq!(app.i.km, 347);
     app.i.km = 5000;
     press(&mut app, &ctx, "mileage")?;
     apply(&mut app)?;
     assert_eq!(app.i.km, 5000);
-    assert!(std::fs::read_to_string(&path)?.contains("integrity_odometer: 100"));
+    assert_eq!(app.i.trailer_job_km, Some(5000));
+    assert_eq!(
+        std::fs::read_to_string(&path)?,
+        text.replace(
+            "total_driven_distance_km: 347",
+            "total_driven_distance_km: 5000"
+        )
+    );
     press(&mut app, &ctx, "license_plate")?;
     app.i.plate = truck_save_studio::operation::plates::Plate::with_country(Game::Ets2, "russia");
     app.i.plate.text = "АВ0007".into();

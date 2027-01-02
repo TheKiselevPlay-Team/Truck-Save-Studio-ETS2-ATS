@@ -76,6 +76,7 @@ struct Inputs {
     selected: String,
     km: u32,
     garage_km: Option<(u32, u32)>,
+    trailer_job_km: Option<u32>,
     sync_mileage: bool,
     fuel: u8,
     plate: truck_save_studio::operation::plates::Plate,

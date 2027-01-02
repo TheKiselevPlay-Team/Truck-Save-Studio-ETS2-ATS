@@ -1,5 +1,45 @@
 use super::*;
 
+// Player vehicle and log arrays are paired by index, not by garage order.
+fn paired_log<'a>(
+    d: &'a Document,
+    player: &'a Unit,
+    owned: &[&str],
+    id: &str,
+    key: &str,
+    kind: &str,
+) -> Option<&'a Unit> {
+    let logs = d.array(player, key).ok()?;
+    let index = owned.iter().position(|&vehicle| vehicle == id)?;
+    if owned.len() != logs.len()
+        || owned.iter().filter(|&&vehicle| vehicle == id).count() != 1
+        || logs.iter().filter(|&&log| log == logs[index]).count() != 1
+    {
+        return None;
+    }
+    d.find_unit(logs[index]).filter(|u| u.kind == kind)
+}
+
+pub(super) const JOB_KM: &str = "total_driven_distance_km";
+
+pub(super) fn trailer_distance<'a>(
+    d: &'a Document,
+    player: &'a Unit,
+    trailers: &[&str],
+    id: &str,
+) -> Option<(&'a Unit, &'a str, u32)> {
+    let log = paired_log(
+        d,
+        player,
+        trailers,
+        id,
+        "trailer_utilization_logs",
+        "trailer_utilization_log",
+    )?;
+    let value = d.find_field(log, JOB_KM)?;
+    Some((log, value, value.parse().ok()?))
+}
+
 pub(super) struct TruckLog<'a> {
     log: &'a Unit,
     free: &'a str,
@@ -9,24 +49,13 @@ pub(super) struct TruckLog<'a> {
 }
 
 impl<'a> TruckLog<'a> {
-    // The player's truck and profit log arrays are paired by index, not by garage order.
     pub(super) fn read(
         d: &'a Document,
         player: &'a Unit,
         trucks: &[&str],
         id: &str,
     ) -> Option<Self> {
-        let logs = d.array(player, "truck_profit_logs").ok()?;
-        let index = trucks.iter().position(|&truck| truck == id)?;
-        if trucks.len() != logs.len()
-            || trucks.iter().filter(|&&truck| truck == id).count() != 1
-            || logs.iter().filter(|&&log| log == logs[index]).count() != 1
-        {
-            return None;
-        }
-        let log = d
-            .find_unit(logs[index])
-            .filter(|u| u.kind == "profit_log")?;
+        let log = paired_log(d, player, trucks, id, "truck_profit_logs", "profit_log")?;
         let free = d.find_field(log, "acc_distance_free")?;
         let jobs = d.find_field(log, "acc_distance_on_job")?;
         let mut seen = HashSet::new();
@@ -71,6 +100,14 @@ impl<'a> TruckLog<'a> {
 }
 
 impl Save {
+    pub fn trailer_job_km(&self, id: &str) -> Option<u32> {
+        let d = &self.file.doc;
+        let player = d.one("player")?;
+        let trailers = d.array(player, "trailers").ok()?;
+        let (_, _, km) = trailer_distance(d, player, &trailers, id)?;
+        Some(km)
+    }
+
     /// Estimated fleet mileage and the minimum preserving recent trip entries, in km.
     pub fn garage_mileage(&self, id: &str) -> Option<(u32, u32)> {
         let d = &self.file.doc;

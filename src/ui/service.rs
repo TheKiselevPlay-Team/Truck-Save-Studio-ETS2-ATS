@@ -29,8 +29,9 @@ impl Studio {
                 if key == "refuel" && self.i.page == 2 {
                     continue;
                 }
+                let title = service_title(&t, key, self.i.page == 2);
                 if ui
-                    .selectable_value(&mut self.i.service, Some(key), t(key))
+                    .selectable_value(&mut self.i.service, Some(key), title)
                     .clicked()
                     && key == "license_plate"
                 {
@@ -68,7 +69,7 @@ impl Studio {
             ui.weak(t("serviceHint"));
             return;
         };
-        ui.strong(t(key));
+        ui.strong(service_title(&t, key, v.trailer));
         let Some(u) = s.file.doc.find_unit(&v.id) else {
             return;
         };
@@ -120,7 +121,11 @@ impl Studio {
                 }
             }
             "odometer" => {
-                if s.file.doc.find_field(u, "odometer").is_none() {
+                if v.trailer && self.i.trailer_job_km.is_none() {
+                    ui.weak(t("trailerLogMissing"));
+                    return;
+                }
+                if !v.trailer && s.file.doc.find_field(u, "odometer").is_none() {
                     ui.weak(t("serviceMissing"));
                     return;
                 }
@@ -151,7 +156,11 @@ impl Studio {
                         );
                     }
                 });
-                ui.weak(t("mileageHint"));
+                ui.weak(t(if v.trailer {
+                    "trailerJobHint"
+                } else {
+                    "mileageHint"
+                }));
                 if !v.trailer {
                     if let Some((total, recent)) = self.i.garage_km {
                         label(ui, t("garageKm"), format!("{total} {}", t("km")));
@@ -168,7 +177,7 @@ impl Studio {
                     }
                 }
                 if primary(ui, t("mileage")) {
-                    let request = if self.i.sync_mileage && !v.trailer {
+                    let request = if v.trailer || self.i.sync_mileage {
                         Request::Mileage(self.i.km)
                     } else {
                         Request::OdometerOnly(self.i.km)
@@ -196,6 +205,14 @@ impl Studio {
             _ => (),
         }
     }
+}
+
+fn service_title(t: &Tr, key: &str, trailer: bool) -> &'static str {
+    t(if trailer && key == "odometer" {
+        "total_driven_distance_km"
+    } else {
+        key
+    })
 }
 
 fn location(t: &Tr, game: Game, id: &str, ru: bool) -> String {

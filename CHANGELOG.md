@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.8 — 2 января 2027
+
+### Что нового
+- В разделе «Прицеп» вместо одометра появился «Пробег на заказе». Поле показывает и меняет расстояние за всё время в журнале выбранного прицепа.
+- Количество и масса доставленных грузов, записи рейсов и старый одометр сохраняются. Переноса показаний одометра в статистику без вашего ввода нет.
+- Если журнал не найден или привязан к нескольким прицепам, редактор блокирует правку. Отображение в самой игре пока не проверено.
+
+### What's new
+- In Trailers, Distance on jobs replaces the odometer. It reads and edits the all-time distance in the selected trailer’s utilization log.
+- Cargo count, delivered weight, trip entries and the original odometer are preserved. The editor does not automatically copy odometer readings into job statistics.
+- Editing is disabled when the log is missing or shared by multiple trailers. The in-game display has not yet been verified.
+
 ## 0.9.7 — 2 января 2027
 
 ### Что нового
