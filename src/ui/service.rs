@@ -351,7 +351,7 @@ fn standard_plate(
 
 const INK: Color32 = Color32::from_rgb(22, 27, 33);
 
-fn plate_input(ui: &mut Ui, area: Rect, value: &mut String, hint: &str, region: bool) {
+fn plate_input(ui: &mut Ui, area: Rect, value: &mut String, hint: &str, region: bool) -> Response {
     if region {
         ui.painter()
             .rect_filled(area.expand(2.), 4., Color32::from_rgb(225, 236, 253));
@@ -378,7 +378,7 @@ fn plate_input(ui: &mut Ui, area: Rect, value: &mut String, hint: &str, region: 
             .hint_text(RichText::new(hint).color(Color32::from_rgb(104, 117, 134))),
     );
     if response.changed() {
-        *value = plates::normalize(value);
+        *value = value.to_uppercase();
     }
     let stroke = if response.has_focus() {
         Stroke::new(2_f32, BLUE)
@@ -389,19 +389,54 @@ fn plate_input(ui: &mut Ui, area: Rect, value: &mut String, hint: &str, region: 
     };
     ui.painter()
         .rect_stroke(area.expand(2.), 4., stroke, StrokeKind::Inside);
+    response
+}
+
+fn letter_buttons(ui: &mut Ui, p: &mut Plate, field: &Response) {
+    use eframe::egui::text::{CCursor, CCursorRange};
+    let letters = if p.custom {
+        plates::RU_ALPHABET
+    } else {
+        plates::RU_SERIES
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(4., 4.);
+        for letter in letters.chars() {
+            let letter = letter.to_string();
+            if ui
+                .add_sized([32., 32.], Button::new(letter.as_str()))
+                .clicked()
+            {
+                let mut state = TextEdit::load_state(ui.ctx(), field.id).unwrap_or_default();
+                let end = CCursor::new(p.text.chars().count());
+                let [mut start, stop] = state
+                    .cursor
+                    .char_range()
+                    .unwrap_or(CCursorRange::one(end))
+                    .sorted();
+                start.index = start.index.min(end.index);
+                p.text
+                    .delete_char_range(start.index..stop.index.min(end.index));
+                p.text
+                    .insert_text_at(&mut start, &letter, if p.custom { 12 } else { 16 });
+                state.cursor.set_char_range(Some(CCursorRange::one(start)));
+                state.store(ui.ctx(), field.id);
+                field.request_focus();
+            }
+        }
+    });
 }
 
 fn russian_plate(ui: &mut Ui, t: &Tr, p: &mut Plate, trailer: bool, reveal: bool) {
     let hint = if p.custom {
-        "ABC 123"
+        "РУС 123"
     } else if trailer {
-        "AB1234"
+        "АВ1234"
     } else {
-        "A123BC"
+        "А123ВС"
     };
     if !p.custom {
         ui.weak(format!("{}   {}", t("lpMask"), p.mask(Game::Ets2, trailer)));
-        ui.weak("А В Е К М Н О Р С Т У Х");
     }
     let width = ui.available_width().min(362.);
     let (frame, _) = ui.allocate_exact_size(vec2(width, 100.), Sense::hover());
@@ -437,19 +472,29 @@ fn russian_plate(ui: &mut Ui, t: &Tr, p: &mut Plate, trailer: bool, reveal: bool
     let flag = Rect::from_center_size(side.center_top() + vec2(0., 18.), vec2(36., 21.));
     draw_flag(&paint, "russia", flag);
     paint.rect_stroke(flag, 0., Stroke::new(1_f32, INK), StrokeKind::Outside);
-    ui.scope(|ui| {
-        ui.visuals_mut().selection.bg_fill = Color32::from_rgb(177, 209, 255);
-        ui.visuals_mut().selection.stroke.color = BLUE;
-        plate_input(ui, main.shrink2(vec2(10., 13.)), &mut p.text, hint, false);
-        let field = side.shrink(9.).with_min_y(flag.bottom() + 7.);
-        plate_input(
-            ui,
-            field,
-            &mut p.region,
-            if p.custom { "—" } else { "77" },
-            true,
-        );
-    });
+    let number = ui
+        .scope(|ui| {
+            ui.visuals_mut().selection.bg_fill = Color32::from_rgb(177, 209, 255);
+            ui.visuals_mut().selection.stroke.color = BLUE;
+            let number = plate_input(ui, main.shrink2(vec2(10., 13.)), &mut p.text, hint, false);
+            if !p.custom && number.changed() {
+                p.text = plates::russian_letters(&p.text);
+            }
+            let field = side.shrink(9.).with_min_y(flag.bottom() + 7.);
+            plate_input(
+                ui,
+                field,
+                &mut p.region,
+                if p.custom { "—" } else { "77" },
+                true,
+            );
+            number
+        })
+        .inner;
+    ui.collapsing(t("lpLetters"), |ui| letter_buttons(ui, p, &number));
+    if p.custom {
+        ui.weak(t("lpRuFont"));
+    }
     ui.weak(t(if p.custom {
         "lpRuOptional"
     } else {

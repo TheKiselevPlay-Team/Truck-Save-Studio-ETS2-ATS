@@ -213,7 +213,7 @@ impl Studio {
             }
             ui.checkbox(&mut self.i.reverse, t("reverse"));
         });
-        let q = self.i.search.to_lowercase();
+        let q = plates::normalize(self.i.search.trim());
         let mut vehicles = s
             .vehicles
             .iter()
@@ -222,9 +222,14 @@ impl Studio {
                     && (self.i.filter == 0
                         || self.i.filter == 1 && v.owned
                         || self.i.filter == 2 && v.current)
-                    && format!("{} {} {}", v.model, v.id, plates::display(&v.plate))
-                        .to_lowercase()
-                        .contains(&q)
+                    && (q.is_empty()
+                        || plates::normalize(&format!(
+                            "{} {} {}",
+                            v.model,
+                            v.id,
+                            plates::display(&v.plate)
+                        ))
+                        .contains(&q))
             })
             .collect::<Vec<_>>();
         if self.i.reverse {
@@ -264,6 +269,9 @@ impl Studio {
             .and_then(|x| x.parse().ok())
             .unwrap_or(0);
         self.i.plate = plates::Plate::read(s.game, v.trailer, &v.plate);
+        if self.i.plate.country == "russia" && !self.i.plate.custom {
+            self.i.plate.text = plates::russian_letters(&self.i.plate.text);
+        }
         self.i.reveal_plate = true;
         self.i.fuel = 100;
         self.i.permanent = false;

@@ -32,6 +32,63 @@ fn catalog_round_trip_for_both_vehicle_types() -> Result<()> {
 }
 
 #[test]
+fn russian_letters_in_custom_text_and_stock_templates() -> Result<()> {
+    let game = Game::Ets2;
+    assert_eq!(RU_ALPHABET.chars().count(), 33);
+    assert_eq!(russian_letters(&normalize(RU_SERIES)), RU_SERIES);
+    for trailer in [false, true] {
+        for word in [
+            "абвгдеёжзийк",
+            "лмнопрстуфхц",
+            "чшщъыьэюя",
+            "ДАЛЬНОБОЙ-77",
+            "А123ВС77",
+            "ЁЖ 01",
+        ] {
+            let mut p = Plate::free("russia", word);
+            for region in ["", "01", "199"] {
+                p.region = region.into();
+                let raw = p.encode(game, trailer, false)?;
+                let read = Plate::read(game, trailer, raw.trim_matches('"'));
+                assert_eq!(read.text, word.to_uppercase());
+                assert_eq!(read.region, region);
+                assert!(display(&raw).contains(&word.to_uppercase()));
+                assert_eq!(read.encode(game, trailer, false)?, raw);
+            }
+        }
+        let escaped = r"\xd0\x81\xd0\x96 12|russia";
+        assert_eq!(Plate::read(game, trailer, escaped).text, "ЁЖ 12");
+        assert_eq!(display(escaped), "ЁЖ 12 · russia");
+        for bad in ["АБВГДЕЁЖЗИЙКЛ", "А|Ж", "Т<ret>", "Я\nЖ", r"\x22", "АБВ🙂"]
+        {
+            assert!(
+                Plate::free("russia", bad)
+                    .encode(game, trailer, false)
+                    .is_err()
+            );
+        }
+        let mut template = Plate::with_country(game, "russia");
+        template.text = if trailer { "нх0001" } else { "у123рс" }.into();
+        template.region = "77".into();
+        let raw = template.encode(game, trailer, false)?;
+        assert!(raw.is_ascii());
+        assert!(display(&raw).starts_with(&template.text.to_uppercase()));
+        assert_eq!(
+            normalize(&display(&raw)),
+            normalize(&format!("{} 77 · russia", template.text))
+        );
+        template.text = if trailer { "ёж0001" } else { "ж123рс" }.into();
+        assert!(template.encode(game, trailer, false).is_err());
+    }
+    assert!(
+        Plate::free("poland", "ЁЖ")
+            .encode(game, false, false)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn russian_region_round_trip_is_independent_of_number_length() -> Result<()> {
     let game = Game::Ets2;
     for (trailer, text, region) in [

@@ -459,7 +459,7 @@ fn truck_region_visible_in_scrolled_service_page() -> Result<()> {
             Event::Text("05".into()),
         ]);
         assert_eq!(app.i.plate.region, "05");
-        assert_eq!(app.i.plate.text, "A123BC");
+        assert_eq!(app.i.plate.text, "А123ВС");
     }
     Ok(())
 }
@@ -467,8 +467,8 @@ fn truck_region_visible_in_scrolled_service_page() -> Result<()> {
 #[test]
 fn russian_plate_region_is_editable_below_the_flag_in_both_fleets() -> Result<()> {
     for (page, hint, input, region) in [
-        (1, "A123BC", "А123ВС", "01"),
-        (2, "AB1234", "АВ1234", "777"),
+        (1, "А123ВС", "а123вс", "01"),
+        (2, "АВ1234", "ав1234", "777"),
     ] {
         let tmp = tempfile::tempdir()?;
         let ctx = Context::default();
@@ -553,6 +553,43 @@ fn russian_plate_region_is_editable_below_the_flag_in_both_fleets() -> Result<()
 }
 
 #[test]
+fn russian_keyboard_and_custom_text_round_trip() -> Result<()> {
+    for page in [1, 2] {
+        let tmp = tempfile::tempdir()?;
+        let ctx = Context::default();
+        let mut app = tuning_studio(tmp.path(), &ctx)?;
+        app.i.page = page;
+        app.choose_target((Some(0), Some(0)));
+        app.i.service = Some("license_plate");
+        app.load_target(&ctx);
+        settle(&mut app, &ctx)?;
+        ui_frame(&mut app, &ctx, vec![]);
+        app.i.plate = truck_save_studio::operation::plates::Plate::free("russia", "");
+        app.i.plate.region = "01".into();
+        press(&mut app, &ctx, "lpLetters")?;
+        for _ in 0..20 {
+            ui_frame(&mut app, &ctx, vec![]);
+        }
+        press_caption(&mut app, &ctx, "Ё")?;
+        press_caption(&mut app, &ctx, "Ж")?;
+        assert_eq!(app.i.plate.text, "ЁЖ");
+        ui_frame(&mut app, &ctx, vec![Event::Text("ик-5".into())]);
+        assert_eq!(app.i.plate.text, "ЁЖИК-5");
+        press(&mut app, &ctx, "lpSave")?;
+        let plan = app.pending.take().expect("Cyrillic plate preview");
+        app.confirm(&ctx, plan);
+        settle(&mut app, &ctx)?;
+        assert_eq!(app.i.plate.text, "ЁЖИК-5");
+        assert_eq!(app.i.plate.region, "01");
+        assert!(app.i.plate.custom);
+        app.i.search = "ёжик".into();
+        ui_frame(&mut app, &ctx, vec![]);
+        assert!(!app.i.selected.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
 fn vehicle_service_tabs_save_to_the_selected_vehicle() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let ctx = Context::default();
@@ -607,7 +644,7 @@ fn vehicle_service_tabs_save_to_the_selected_vehicle() -> Result<()> {
     press(&mut app, &ctx, "lpSave")?;
     apply(&mut app)?;
     assert_eq!(app.i.plate.region, "777");
-    assert_eq!(app.i.plate.text, "AB0007");
+    assert_eq!(app.i.plate.text, "АВ0007");
     assert_eq!(app.i.page, 2);
     assert_eq!(app.backups.len(), 4);
     assert!(

@@ -1,7 +1,7 @@
 use super::*;
 use parts::purchase;
 use std::collections::BTreeSet;
-use truck_save_studio::operation::{Vehicle, tuning as parts};
+use truck_save_studio::operation::{Vehicle, plates, tuning as parts};
 
 type Location = (Option<usize>, Option<usize>);
 
@@ -91,14 +91,19 @@ fn vehicle_list(
     selected: &str,
 ) -> Option<String> {
     let changed = search_field(ui, t, query, "search");
-    let q = query.trim().to_lowercase();
+    let q = plates::normalize(query.trim());
     let filtered = vehicles
         .iter()
         .filter(|v| {
             q.is_empty()
-                || format!("{} {} {} {}", v.model, v.plate, v.garage, v.id)
-                    .to_lowercase()
-                    .contains(&q)
+                || plates::normalize(&format!(
+                    "{} {} {} {}",
+                    v.model,
+                    plates::display(&v.plate),
+                    v.garage,
+                    v.id
+                ))
+                .contains(&q)
         })
         .collect::<Vec<_>>();
     if filtered.is_empty() {
@@ -109,7 +114,7 @@ fn vehicle_list(
         let v = filtered[i];
         let text = [
             v.model.as_str(),
-            truck_save_studio::operation::plates::display(&v.plate).as_str(),
+            plates::display(&v.plate).as_str(),
             v.garage.as_str(),
             if v.current { t("current") } else { "" },
             v.id.as_str(),
@@ -482,13 +487,7 @@ impl Studio {
             .find(|s| s.file.path == path)
             .and_then(|s| s.vehicles.iter().find(|v| v.id == vehicle));
         let model = v
-            .map(|v| {
-                format!(
-                    "{} {}",
-                    v.model,
-                    truck_save_studio::operation::plates::display(&v.plate)
-                )
-            })
+            .map(|v| format!("{} {}", v.model, plates::display(&v.plate)))
             .unwrap_or_default();
         format!("{name} · {model} · {vehicle}")
     }

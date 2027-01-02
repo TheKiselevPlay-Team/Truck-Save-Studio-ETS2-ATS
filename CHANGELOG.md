@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.6 — 2 января 2027
+
+### Что нового
+- На российских номерах грузовиков и прицепов можно печатать по-русски или выбирать буквы мышью на панели «Русские буквы» под номером.
+- В режиме «Свободный ввод» доступны все 33 буквы, включая «Ё». Надпись может содержать до 12 символов. Отображение кириллицы в игре зависит от шрифта номера.
+- Шаблон показывает 12 русских букв и записывает их латинские аналоги для игры. Поиск техники распознаёт оба варианта написания номера.
+
+### What's new
+- Type in Russian on truck and trailer plates for Russia or use the Russian letters panel below the plate.
+- Custom text supports all 33 Russian letters, including Ё, in a plate text of up to 12 characters. Cyrillic display in the game depends on the plate font.
+- The template displays 12 Russian letters and saves their Latin lookalikes for the game. Vehicle search accepts both spellings.
+
 ## 0.9.5 — 2 января 2027
 
 ### Что нового

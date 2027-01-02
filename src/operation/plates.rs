@@ -26,8 +26,10 @@ const fn template(
 }
 // Input masks for the editor, not an exhaustive list of legal registration series.
 // A means a Latin letter and 0 means a digit. Region numbers are handled separately.
+const RU_TRUCK: &str = "A000AA";
+const RU_TRAILER: &str = "AA0000";
 pub const EUROPE: &[Style] = &[
-    template("russia", "RU", "A000AA", "AA0000", false),
+    template("russia", "RU", RU_TRUCK, RU_TRAILER, false),
     template("kazakhstan", "KZ", "000AAA", "00 AAA", true),
     template("belarus", "BY", "AA 0000", "A 0000 A", true),
     template("germany", "DE", "AA AA 0000", "AA AA 0000", false),
@@ -166,27 +168,75 @@ fn flag_markup(id: &str) -> Option<String> {
     Some(s)
 }
 
+pub const RU_SERIES: &str = "АВЕКМНОРСТУХ";
+pub const RU_ALPHABET: &str = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
+const LATIN_SERIES: &str = "ABEKMHOPCTYX";
+
+// The stock Russian layout uses Latin glyphs that look like Russian letters.
 pub fn normalize(s: &str) -> String {
     s.to_uppercase()
         .chars()
-        .map(|ch| match ch {
-            'А' => 'A',
-            'В' => 'B',
-            'Е' => 'E',
-            'К' => 'K',
-            'М' => 'M',
-            'Н' => 'H',
-            'О' => 'O',
-            'Р' => 'P',
-            'С' => 'C',
-            'Т' => 'T',
-            'У' => 'Y',
-            'Х' => 'X',
-            'І' => 'I',
-            _ => ch,
+        .map(|c| {
+            if c == 'І' {
+                return 'I';
+            }
+            if c.is_ascii() {
+                return c;
+            }
+            RU_SERIES
+                .chars()
+                .zip(LATIN_SERIES.chars())
+                .find_map(|(ru, lat)| (c == ru).then_some(lat))
+                .unwrap_or(c)
         })
         .collect()
 }
+
+pub fn russian_letters(s: &str) -> String {
+    s.to_uppercase()
+        .chars()
+        .map(|c| {
+            LATIN_SERIES
+                .chars()
+                .zip(RU_SERIES.chars())
+                .find_map(|(lat, ru)| (c == lat).then_some(ru))
+                .unwrap_or(c)
+        })
+        .collect()
+}
+
+// Read Cyrillic both as UTF-8 and as SII byte escapes. Never expand
+// escaped punctuation into quotes, layout tags or control characters.
+fn decode_letters(raw: &str) -> std::borrow::Cow<'_, str> {
+    if !raw.contains("\\x") {
+        return raw.into();
+    }
+    let mut rest = raw;
+    let mut result = String::with_capacity(raw.len());
+    while let Some((before, tail)) = rest.split_once("\\x") {
+        result.push_str(before);
+        if let Some(pair) = tail.get(..6)
+            && pair.is_ascii()
+            && &pair[2..4] == "\\x"
+            && let (Ok(a), Ok(b)) = (
+                u8::from_str_radix(&pair[..2], 16),
+                u8::from_str_radix(&pair[4..], 16),
+            )
+            && let Ok(c) = std::str::from_utf8(&[a, b])
+            && c.chars().count() == 1
+            && RU_ALPHABET.contains(&c.to_uppercase())
+        {
+            result.push_str(c);
+            rest = &tail[6..];
+        } else {
+            result.push_str("\\x");
+            rest = tail;
+        }
+    }
+    result.push_str(rest);
+    result.into()
+}
+
 fn plain_text(raw: &str) -> String {
     let mut tag = false;
     raw.chars()
@@ -226,7 +276,7 @@ fn russian_region(s: &str) -> bool {
 fn russian_columns(raw: &str) -> Option<(String, String)> {
     let (number, region) = raw.split_once("<ret>")?;
     let code = readable(region).trim().to_owned();
-    russian_region(&code).then(|| (normalize(readable(number).trim()), code))
+    russian_region(&code).then(|| (readable(number).trim().to_uppercase(), code))
 }
 
 pub fn display(value: &str) -> String {
@@ -236,6 +286,25 @@ pub fn display(value: &str) -> String {
     };
     let (flag, s) = strip_flag(s);
     let mut text = readable(&s.replace("<ret>", " ")).trim().to_owned();
+    if id == "russia" {
+        text = decode_letters(&text).into_owned();
+        let compact = text.replace(' ', "");
+        if compact.is_ascii()
+            && matches!(compact.len(), 6 | 8 | 9)
+            && compact[6..].bytes().all(|c| c.is_ascii_digit())
+            && [RU_TRUCK, RU_TRAILER].iter().any(|mask| {
+                mask.chars().zip(compact.chars()).all(|(m, c)| {
+                    if m == 'A' {
+                        LATIN_SERIES.contains(c)
+                    } else {
+                        c.is_ascii_digit()
+                    }
+                })
+            })
+        {
+            text = russian_letters(&text);
+        }
+    }
     if id == "france"
         && let Some((_, tail)) = s.split_once("/lp/france/")
         && let Some((dept, _)) = tail.split_once(".mat")
@@ -301,18 +370,27 @@ impl Plate {
             p.flag = flag.into();
             raw = rest;
         }
+        let russian = game == Game::Ets2 && id == "russia";
+        let decoded = if russian {
+            decode_letters(raw)
+        } else {
+            raw.into()
+        };
+        let raw = decoded.as_ref();
         // The region column is unambiguous even on custom plates. Preserve
         // separators in the main text when only the region is edited.
-        if game == Game::Ets2
-            && id == "russia"
-            && let Some((number, region)) = russian_columns(raw)
-        {
+        if russian && let Some((number, region)) = russian_columns(raw) {
             p.text = number;
             p.region = region;
             p.custom = p.formatted(game, trailer).ok().as_ref() != Some(&p.text);
             return p;
         }
-        let mut text = normalize(readable(raw).trim());
+        let plain = readable(raw);
+        let mut text = if russian && !plain.is_ascii() {
+            plain.trim().to_uppercase()
+        } else {
+            normalize(plain.trim())
+        };
         let len = match id {
             "russia" => 6,
             "belarus" => 6,
@@ -325,7 +403,7 @@ impl Plate {
             }
             _ => 0,
         };
-        if len > 0 {
+        if len > 0 && text.is_ascii() {
             let mut flat: String = text.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
             if flat.len() > len {
                 p.region = flat.split_off(len);
@@ -345,14 +423,35 @@ impl Plate {
             } else {
                 p.custom = true;
                 p.region.clear();
-                p.text = normalize(plain_text(raw).trim());
+                if !russian || plain.is_ascii() {
+                    p.text = normalize(plain_text(raw).trim());
+                }
             }
         }
         p
     }
 
     pub fn formatted(&self, game: Game, trailer: bool) -> Result<String> {
+        let russian = game == Game::Ets2 && self.country == "russia";
+        if russian && self.custom {
+            let text = self.text.trim().to_uppercase();
+            let allowed = |c: char| c.is_ascii_alphanumeric() || RU_ALPHABET.contains(c);
+            ensure!(
+                text.chars().count() <= 12
+                    && text.chars().any(allowed)
+                    && text.chars().all(|c| allowed(c) || matches!(c, ' ' | '-')),
+                "lpRuTextError"
+            );
+            ensure!(
+                self.region.is_empty() || russian_region(&self.region),
+                "lpRegionError"
+            );
+            return Ok(text);
+        }
         let text = normalize(self.text.trim());
+        if russian {
+            ensure!(text.is_ascii(), "lpRussian");
+        }
         ensure!(
             text.len() <= 16
                 && text.bytes().any(|c| c.is_ascii_alphanumeric())
@@ -363,9 +462,6 @@ impl Plate {
         );
         if self.custom {
             ensure!(text.len() <= 12, "plate");
-            if game == Game::Ets2 && self.country == "russia" && !self.region.is_empty() {
-                ensure!(russian_region(&self.region), "lpRegionError");
-            }
             return Ok(text);
         }
         if self.country == "germany" {
@@ -407,7 +503,7 @@ impl Plate {
                 "lpPattern"
             );
             if self.country == "russia" && m == 'A' {
-                ensure!("ABEKMHOPCTYX".contains(c), "lpRussian");
+                ensure!(LATIN_SERIES.contains(c), "lpRussian");
             }
             out.push(c);
         }
