@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.7 — 2 января 2027
+
+### Что нового
+- На российских номерах грузовиков и прицепов печатайте с клавиатуры прямо в левом поле номера. Панель с кнопками букв убрана.
+- При вводе русской буквы вне стандартной серии редактор сам включает «Свободный ввод». Можно продолжать печатать без повторного щелчка. Код региона под флагом сохраняется.
+- В разделе «Грузовик → Пробег» можно обновить журнал для таблицы «Мои грузовики», даже если одометр уже показывает нужное число. Синхронизация включена по умолчанию, когда доступен журнал. Недавние рейсы сохраняются. В самой игре отображение пока не проверено.
+
+### What's new
+- Type directly into the left field of Russian truck and trailer plates. The on-screen letter buttons have been removed.
+- Typing a Russian letter outside the standard series switches the plate to Custom text automatically. Keep typing without clicking again. The region code below the flag stays in place.
+- Trucks → Mileage can update the log for My Trucks even when the odometer is already correct. Sync is on by default when the truck log is available. Recent trips are preserved. The in-game display has not yet been verified.
+
 ## 0.9.6 — 2 января 2027
 
 ### Что нового

@@ -553,7 +553,7 @@ fn russian_plate_region_is_editable_below_the_flag_in_both_fleets() -> Result<()
 }
 
 #[test]
-fn russian_keyboard_and_custom_text_round_trip() -> Result<()> {
+fn typing_cyrillic_directly_on_the_plate_keeps_focus_and_region() -> Result<()> {
     for page in [1, 2] {
         let tmp = tempfile::tempdir()?;
         let ctx = Context::default();
@@ -564,16 +564,28 @@ fn russian_keyboard_and_custom_text_round_trip() -> Result<()> {
         app.load_target(&ctx);
         settle(&mut app, &ctx)?;
         ui_frame(&mut app, &ctx, vec![]);
-        app.i.plate = truck_save_studio::operation::plates::Plate::free("russia", "");
+        app.i.plate =
+            truck_save_studio::operation::plates::Plate::with_country(Game::Ets2, "russia");
         app.i.plate.region = "01".into();
-        press(&mut app, &ctx, "lpLetters")?;
-        for _ in 0..20 {
-            ui_frame(&mut app, &ctx, vec![]);
+        let old = if page == 1 { "В321КА" } else { "КА4321" };
+        app.i.plate.text = old.into();
+        press_caption(&mut app, &ctx, old)?;
+        ui_frame(
+            &mut app,
+            &ctx,
+            vec![Event::Key {
+                key: Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::COMMAND,
+            }],
+        );
+        assert!(!app.i.plate.custom);
+        for letter in "ёжик-5".chars() {
+            ui_frame(&mut app, &ctx, vec![Event::Text(letter.to_string())]);
         }
-        press_caption(&mut app, &ctx, "Ё")?;
-        press_caption(&mut app, &ctx, "Ж")?;
-        assert_eq!(app.i.plate.text, "ЁЖ");
-        ui_frame(&mut app, &ctx, vec![Event::Text("ик-5".into())]);
+        assert!(app.i.plate.custom);
         assert_eq!(app.i.plate.text, "ЁЖИК-5");
         press(&mut app, &ctx, "lpSave")?;
         let plan = app.pending.take().expect("Cyrillic plate preview");
@@ -586,6 +598,43 @@ fn russian_keyboard_and_custom_text_round_trip() -> Result<()> {
         ui_frame(&mut app, &ctx, vec![]);
         assert!(!app.i.selected.is_empty());
     }
+    Ok(())
+}
+
+#[test]
+fn sync_existing_truck_mileage_without_changing_the_odometer() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let ctx = Context::default();
+    let mut app = tuning_studio(tmp.path(), &ctx)?;
+    app.i.page = 1;
+    let path = app.scan.profiles[0].slots[0].path.join("game.sii");
+    let text = std::fs::read_to_string(&path)?
+        .replace("odometer: 123", "odometer: 40000")
+        .replace(" assigned_truck:", " truck_profit_logs: 2\n truck_profit_logs[0]: .log\n truck_profit_logs[1]: .other_log\n assigned_truck:")
+        .replace("bank : .b {", "profit_log : .log {\n stats_data: 0\n acc_distance_free: 0\n acc_distance_on_job: 0\n}\nprofit_log : .other_log {\n stats_data: 0\n acc_distance_free: 55\n acc_distance_on_job: 0\n}\nbank : .b {");
+    std::fs::write(&path, &text)?;
+    press(&mut app, &ctx, "odometer")?;
+    select_fleet_profile(&mut app, &ctx, 0)?;
+    press(&mut app, &ctx, "serviceLoad")?;
+    ui_frame(&mut app, &ctx, vec![]);
+    assert_eq!(app.i.km, 40000);
+    assert_eq!(app.i.garage_km, Some((0, 0)));
+    assert!(app.i.sync_mileage);
+    press(&mut app, &ctx, "mileage")?;
+    let plan = app.pending.take().expect("Log-only preview");
+    let Pending::Edit(edit) = &plan else {
+        panic!("expected mileage edit")
+    };
+    assert_eq!(edit.changes.len(), 1);
+    assert_eq!(edit.changes[0].field, "acc_distance_free");
+    app.confirm(&ctx, plan);
+    settle(&mut app, &ctx)?;
+    assert_eq!(app.i.garage_km, Some((40000, 0)));
+    assert_eq!(
+        std::fs::read_to_string(path)?,
+        text.replace("acc_distance_free: 0", "acc_distance_free: 40000")
+    );
+    assert_eq!(app.backups.len(), 1);
     Ok(())
 }
 

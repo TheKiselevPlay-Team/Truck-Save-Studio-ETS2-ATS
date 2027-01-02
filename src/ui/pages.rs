@@ -261,6 +261,12 @@ impl Studio {
     pub(super) fn select_vehicle(&mut self, s: &Save, v: &Vehicle) {
         self.i.selected = v.id.clone();
         self.i.tuning.clear_sections();
+        self.i.garage_km = if v.owned && !v.trailer {
+            s.garage_mileage(&v.id)
+        } else {
+            None
+        };
+        self.i.sync_mileage = self.i.garage_km.is_some();
         self.i.all = false;
         let d = &s.file.doc;
         self.i.km = d

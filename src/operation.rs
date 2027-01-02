@@ -122,6 +122,7 @@ pub enum Request {
     RestoreWear,
     Fuel(u8),
     Mileage(u32),
+    OdometerOnly(u32),
     Plate(String, String),
     Registration(plates::Plate),
     Transfer(Vehicle, String),
@@ -395,7 +396,7 @@ impl Save {
             }
             Request::Repair | Request::RestoreWear => "repair",
             Request::Fuel(_) => "fuel",
-            Request::Mileage(_) => "mileage",
+            Request::Mileage(_) | Request::OdometerOnly(_) => "mileage",
             Request::Plate(..) | Request::Registration(_) => "plate",
             Request::Transfer(_, part) => part,
         };
@@ -483,11 +484,20 @@ impl Save {
                         plan.change(u, "fuel_relative", old, &level.to_string())
                     }
                 }
-                Request::Mileage(n) => {
+                Request::Mileage(n) | Request::OdometerOnly(n) => {
                     ensure!(*n < 100_000_000, "odometer");
                     let old = d.find_field(u, "odometer").context("odometer")?;
                     old.parse::<u32>()?;
                     plan.change(u, "odometer", old, &n.to_string());
+                    if !v.trailer && matches!(request, Request::Mileage(_)) {
+                        if d.find_field(player, "truck_profit_logs").is_some() {
+                            mileage::TruckLog::read(d, player, &owned, id)
+                                .context("garageLogMissing")?
+                                .sync(&mut plan, *n)?;
+                        } else {
+                            plan.warnings.push("garageLogMissing".into());
+                        }
+                    }
                     plan.skipped
                         .push("integrity_odometer • trip_distance_km • odometer_float_part".into())
                 }
@@ -645,6 +655,7 @@ pub fn config_plan(game: Game, root: &Path, key: &str) -> Result<ChangePlan> {
         bytes: Arc::new(new),
     })
 }
+mod mileage;
 pub mod plates;
 pub mod progress;
 pub mod text;

@@ -152,8 +152,28 @@ impl Studio {
                     }
                 });
                 ui.weak(t("mileageHint"));
+                if !v.trailer {
+                    if let Some((total, recent)) = self.i.garage_km {
+                        label(ui, t("garageKm"), format!("{total} {}", t("km")));
+                        ui.checkbox(&mut self.i.sync_mileage, t("garageSync"));
+                        if self.i.sync_mileage && self.i.km < recent {
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                format!("{} {recent} {}", t("garageRecent"), t("km")),
+                            );
+                            return;
+                        }
+                    } else {
+                        ui.weak(t("garageLogMissing"));
+                    }
+                }
                 if primary(ui, t("mileage")) {
-                    self.request(ui.ctx(), ids, Request::Mileage(self.i.km));
+                    let request = if self.i.sync_mileage && !v.trailer {
+                        Request::Mileage(self.i.km)
+                    } else {
+                        Request::OdometerOnly(self.i.km)
+                    };
+                    self.request(ui.ctx(), ids, request);
                 }
             }
             "license_plate" => {
@@ -392,41 +412,6 @@ fn plate_input(ui: &mut Ui, area: Rect, value: &mut String, hint: &str, region: 
     response
 }
 
-fn letter_buttons(ui: &mut Ui, p: &mut Plate, field: &Response) {
-    use eframe::egui::text::{CCursor, CCursorRange};
-    let letters = if p.custom {
-        plates::RU_ALPHABET
-    } else {
-        plates::RU_SERIES
-    };
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4., 4.);
-        for letter in letters.chars() {
-            let letter = letter.to_string();
-            if ui
-                .add_sized([32., 32.], Button::new(letter.as_str()))
-                .clicked()
-            {
-                let mut state = TextEdit::load_state(ui.ctx(), field.id).unwrap_or_default();
-                let end = CCursor::new(p.text.chars().count());
-                let [mut start, stop] = state
-                    .cursor
-                    .char_range()
-                    .unwrap_or(CCursorRange::one(end))
-                    .sorted();
-                start.index = start.index.min(end.index);
-                p.text
-                    .delete_char_range(start.index..stop.index.min(end.index));
-                p.text
-                    .insert_text_at(&mut start, &letter, if p.custom { 12 } else { 16 });
-                state.cursor.set_char_range(Some(CCursorRange::one(start)));
-                state.store(ui.ctx(), field.id);
-                field.request_focus();
-            }
-        }
-    });
-}
-
 fn russian_plate(ui: &mut Ui, t: &Tr, p: &mut Plate, trailer: bool, reveal: bool) {
     let hint = if p.custom {
         "РУС 123"
@@ -435,9 +420,7 @@ fn russian_plate(ui: &mut Ui, t: &Tr, p: &mut Plate, trailer: bool, reveal: bool
     } else {
         "А123ВС"
     };
-    if !p.custom {
-        ui.weak(format!("{}   {}", t("lpMask"), p.mask(Game::Ets2, trailer)));
-    }
+    ui.weak(format!("{} ({hint})", t("lpRuType")));
     let width = ui.available_width().min(362.);
     let (frame, _) = ui.allocate_exact_size(vec2(width, 100.), Sense::hover());
     // Reveal both inputs together on selection, without fighting manual scrolling.
@@ -472,26 +455,30 @@ fn russian_plate(ui: &mut Ui, t: &Tr, p: &mut Plate, trailer: bool, reveal: bool
     let flag = Rect::from_center_size(side.center_top() + vec2(0., 18.), vec2(36., 21.));
     draw_flag(&paint, "russia", flag);
     paint.rect_stroke(flag, 0., Stroke::new(1_f32, INK), StrokeKind::Outside);
-    let number = ui
-        .scope(|ui| {
-            ui.visuals_mut().selection.bg_fill = Color32::from_rgb(177, 209, 255);
-            ui.visuals_mut().selection.stroke.color = BLUE;
-            let number = plate_input(ui, main.shrink2(vec2(10., 13.)), &mut p.text, hint, false);
-            if !p.custom && number.changed() {
+    ui.scope(|ui| {
+        ui.visuals_mut().selection.bg_fill = Color32::from_rgb(177, 209, 255);
+        ui.visuals_mut().selection.stroke.color = BLUE;
+        let number = plate_input(ui, main.shrink2(vec2(10., 13.)), &mut p.text, hint, false);
+        if number.changed() && !p.custom {
+            if p.text
+                .chars()
+                .any(|c| plates::RU_ALPHABET.contains(c) && !plates::RU_SERIES.contains(c))
+            {
+                // Keep the same field and cursor when typing beyond the stock alphabet.
+                p.custom = true;
+            } else {
                 p.text = plates::russian_letters(&p.text);
             }
-            let field = side.shrink(9.).with_min_y(flag.bottom() + 7.);
-            plate_input(
-                ui,
-                field,
-                &mut p.region,
-                if p.custom { "—" } else { "77" },
-                true,
-            );
-            number
-        })
-        .inner;
-    ui.collapsing(t("lpLetters"), |ui| letter_buttons(ui, p, &number));
+        }
+        let field = side.shrink(9.).with_min_y(flag.bottom() + 7.);
+        plate_input(
+            ui,
+            field,
+            &mut p.region,
+            if p.custom { "—" } else { "77" },
+            true,
+        );
+    });
     if p.custom {
         ui.weak(t("lpRuFont"));
     }

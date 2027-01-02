@@ -75,6 +75,8 @@ struct Inputs {
     reverse: bool,
     selected: String,
     km: u32,
+    garage_km: Option<(u32, u32)>,
+    sync_mileage: bool,
     fuel: u8,
     plate: truck_save_studio::operation::plates::Plate,
     reveal_plate: bool,

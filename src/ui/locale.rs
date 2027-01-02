@@ -52,7 +52,13 @@ pub(super) fn value(t: &Tr, key: &str, v: &str) -> String {
     }
     if matches!(
         key,
-        "odometer" | "integrity_odometer" | "trip_distance_km" | "cached_distance" | "cargo_mass"
+        "odometer"
+            | "integrity_odometer"
+            | "trip_distance_km"
+            | "cached_distance"
+            | "cargo_mass"
+            | "acc_distance_free"
+            | "acc_distance_on_job"
     ) && let Ok(n) = number(v)
     {
         let digits = if v.starts_with('&') {
@@ -100,14 +106,13 @@ pub(super) fn feedback(t: &Tr, s: &str) -> &'static str {
         "country" => "noCountry",
         "range" | "skill range" | "odometer" | "fuel" | "xp" | "money" | "volume" => "badValue",
         "Unsafe path" | "Reparse point" => "unsafe",
-        "updateInvalid" | "updateInstallError" | "updateRestoreError" | "roadInstall"
-        | "roadFormat" | "roadMap" | "explorerFailed" | "editorFailed" | "noPlus" | "tBad"
-        | "lpPattern" | "lpRegionError" | "lpRussian" | "lpRuTextError" | "lpFlagError"
-        | "pFormat" | "pGarageError" | "pChain" | "tMismatch" | "tShared" | "tLayout"
-        | "mapMismatch" | "decoderIntegrity" | "decoderFailed" | "extension" | "invalidText"
-        | "decoderStart" | "copyExists" | "exportType" | "manyLines" => {
-            s.split(": ").next().unwrap_or_default()
-        }
+        "garageLogMissing" | "garageRecent" | "updateInvalid" | "updateInstallError"
+        | "updateRestoreError" | "roadInstall" | "roadFormat" | "roadMap" | "explorerFailed"
+        | "editorFailed" | "noPlus" | "tBad" | "lpPattern" | "lpRegionError" | "lpRussian"
+        | "lpRuTextError" | "lpFlagError" | "pFormat" | "pGarageError" | "pChain" | "tMismatch"
+        | "tShared" | "tLayout" | "mapMismatch" | "decoderIntegrity" | "decoderFailed"
+        | "extension" | "invalidText" | "decoderStart" | "copyExists" | "exportType"
+        | "manyLines" => s.split(": ").next().unwrap_or_default(),
         other if other.contains("timeout / output limit") => "timeout",
         other if other.starts_with("SII_Decrypt.exe") => "decoderFailed",
         other if other.contains("SII • line") => "invalidText",
