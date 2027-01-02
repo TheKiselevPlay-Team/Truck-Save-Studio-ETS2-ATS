@@ -2,6 +2,16 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.5 — 2 января 2027
+
+### Что нового
+- В разделе «Номерной знак» редактор теперь расположен выше характеристик техники. Исправлен случай, когда на грузовике был виден флаг России, а поле региона оказывалось за нижним краем окна.
+- В «Грузовиках» и «Прицепах» поле региона под флагом выделено синей рамкой. При открытии российского номера или выборе России в списке стран программа при необходимости прокручивает страницу до обеих частей номера.
+
+### What's new
+- The license plate editor now appears above vehicle details. This fixes a layout issue where the Russian flag was visible on a truck but the region field was below the window edge.
+- In Trucks and Trailers, a blue border marks the region field below the flag. Opening a Russian plate or choosing Russia in the country list scrolls both inputs into view when needed.
+
 ## 0.9.4 — 1 января 2027
 
 ### Что нового

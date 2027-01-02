@@ -264,6 +264,7 @@ impl Studio {
             .and_then(|x| x.parse().ok())
             .unwrap_or(0);
         self.i.plate = plates::Plate::read(s.game, v.trailer, &v.plate);
+        self.i.reveal_plate = true;
         self.i.fuel = 100;
         self.i.permanent = false;
     }
@@ -310,6 +311,12 @@ impl Studio {
         let Some(u) = d.find_unit(&v.id) else { return };
         card(ui, |ui| {
             ui.strong(&v.id);
+            let editable = v.owned && s.supported();
+            let editing_plate = editable && self.i.service == Some("license_plate");
+            if editing_plate {
+                self.service_controls(ui, s, v);
+                ui.separator();
+            }
             for (k, x) in d.values(u) {
                 if matches!(
                     k,
@@ -334,12 +341,12 @@ impl Studio {
                     label(ui, t(k), x)
                 }
             });
-            if !v.owned || !s.supported() {
+            if !editable {
                 ui.weak(t("only"));
-                return;
+            } else if !editing_plate {
+                ui.separator();
+                self.service_controls(ui, s, v);
             }
-            ui.separator();
-            self.service_controls(ui, s, v);
         });
     }
     pub(super) fn profile(&mut self, ui: &mut Ui) {

@@ -77,6 +77,7 @@ struct Inputs {
     km: u32,
     fuel: u8,
     plate: truck_save_studio::operation::plates::Plate,
+    reveal_plate: bool,
     service: Option<&'static str>,
     permanent: bool,
     miles: bool,

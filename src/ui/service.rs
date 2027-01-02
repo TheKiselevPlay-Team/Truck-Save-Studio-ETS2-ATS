@@ -29,7 +29,13 @@ impl Studio {
                 if key == "refuel" && self.i.page == 2 {
                     continue;
                 }
-                ui.selectable_value(&mut self.i.service, Some(key), t(key));
+                if ui
+                    .selectable_value(&mut self.i.service, Some(key), t(key))
+                    .clicked()
+                    && key == "license_plate"
+                {
+                    self.i.reveal_plate = true;
+                }
             }
         });
         if prev != (self.i.service, self.i.tuning.tuning_only) {
@@ -162,6 +168,7 @@ impl Studio {
                     s,
                     v.trailer,
                     self.c.language == "ru",
+                    std::mem::take(&mut self.i.reveal_plate),
                 ) {
                     self.request(ui.ctx(), ids, Request::Registration(self.i.plate.clone()));
                 }
@@ -188,7 +195,15 @@ fn location(t: &Tr, game: Game, id: &str, ru: bool) -> String {
     }
 }
 
-fn plate_editor(ui: &mut Ui, t: &Tr, p: &mut Plate, s: &Save, trailer: bool, ru: bool) -> bool {
+fn plate_editor(
+    ui: &mut Ui,
+    t: &Tr,
+    p: &mut Plate,
+    s: &Save,
+    trailer: bool,
+    ru: bool,
+    reveal: bool,
+) -> bool {
     let game = s.game;
     let title = |id: &str| location(t, game, id, ru);
     let mut id = p.country.clone();
@@ -215,7 +230,8 @@ fn plate_editor(ui: &mut Ui, t: &Tr, p: &mut Plate, s: &Save, trailer: bool, ru:
                 ui.choice(&mut id, country.to_owned(), title(country));
             }
         });
-    if id != p.country {
+    let country_changed = id != p.country;
+    if country_changed {
         *p = Plate::with_country(game, &id);
     }
     if p.needs_mod(game) {
@@ -229,7 +245,7 @@ fn plate_editor(ui: &mut Ui, t: &Tr, p: &mut Plate, s: &Save, trailer: bool, ru:
         });
     }
     if game == Game::Ets2 && id == "russia" {
-        russian_plate(ui, t, p, trailer);
+        russian_plate(ui, t, p, trailer, reveal || country_changed);
     } else {
         standard_plate(ui, t, p, game, trailer, title);
     }
@@ -336,6 +352,10 @@ fn standard_plate(
 const INK: Color32 = Color32::from_rgb(22, 27, 33);
 
 fn plate_input(ui: &mut Ui, area: Rect, value: &mut String, hint: &str, region: bool) {
+    if region {
+        ui.painter()
+            .rect_filled(area.expand(2.), 4., Color32::from_rgb(225, 236, 253));
+    }
     let size = if region {
         25.
     } else {
@@ -362,7 +382,7 @@ fn plate_input(ui: &mut Ui, area: Rect, value: &mut String, hint: &str, region: 
     }
     let stroke = if response.has_focus() {
         Stroke::new(2_f32, BLUE)
-    } else if response.hovered() {
+    } else if response.hovered() || region {
         Stroke::new(1_f32, BLUE)
     } else {
         Stroke::new(1_f32, Color32::from_rgb(186, 197, 210))
@@ -371,7 +391,7 @@ fn plate_input(ui: &mut Ui, area: Rect, value: &mut String, hint: &str, region: 
         .rect_stroke(area.expand(2.), 4., stroke, StrokeKind::Inside);
 }
 
-fn russian_plate(ui: &mut Ui, t: &Tr, p: &mut Plate, trailer: bool) {
+fn russian_plate(ui: &mut Ui, t: &Tr, p: &mut Plate, trailer: bool, reveal: bool) {
     let hint = if p.custom {
         "ABC 123"
     } else if trailer {
@@ -385,6 +405,10 @@ fn russian_plate(ui: &mut Ui, t: &Tr, p: &mut Plate, trailer: bool) {
     }
     let width = ui.available_width().min(362.);
     let (frame, _) = ui.allocate_exact_size(vec2(width, 100.), Sense::hover());
+    // Reveal both inputs together on selection, without fighting manual scrolling.
+    if reveal && !ui.clip_rect().contains_rect(frame) {
+        ui.scroll_to_rect(frame, None);
+    }
     let plate = frame.with_min_y(frame.top() + 23.);
     let divider = plate.right() - 88.;
     let main = plate.with_max_x(divider);

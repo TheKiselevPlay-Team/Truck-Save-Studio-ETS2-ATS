@@ -377,6 +377,94 @@ fn add_to_garage_from_empty_fleet_and_open_the_new_truck() -> Result<()> {
     Ok(())
 }
 #[test]
+fn truck_region_visible_in_scrolled_service_page() -> Result<()> {
+    for size in [vec2(1250., 805.), vec2(1250., 670.), vec2(760., 445.)] {
+        let tmp = tempfile::tempdir()?;
+        let ctx = Context::default();
+        let mut app = tuning_studio(tmp.path(), &ctx)?;
+        theme::apply(&ctx, true, false);
+        app.i.page = 1;
+        let profile = &app.scan.profiles[0];
+        let file = profile.slots[0].path.join("game.sii");
+        let data = std::fs::read_to_string(&file)?
+            .replace(
+                " odometer: 123",
+                " odometer: 123\n integrity_odometer: 100\n trip_distance_km: 17",
+            )
+            .replace(
+                &format!("{}|germany", leaf(&profile.path)),
+                "<font xscale=0.8 yscale=0.8><align right=96>A123BC</align>\
+                 <ret><align left=104><sup>197</sup></align></font>|russia",
+            );
+        std::fs::write(&file, data)?;
+        app.choose_target((Some(0), Some(0)));
+        app.i.service = Some("license_plate");
+        app.load_target(&ctx);
+        settle(&mut app, &ctx)?;
+        let mut frame = |events| {
+            ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    CentralPanel::default()
+                        .frame(Frame::new().inner_margin(22))
+                        .show(ctx, |ui| {
+                            ScrollArea::vertical()
+                                .id_salt(app.i.page)
+                                .auto_shrink([false, false])
+                                .show_list(ui, |ui| app.body(ui));
+                        });
+                },
+            )
+        };
+        for _ in 0..25 {
+            frame(vec![]);
+        }
+        let out = frame(vec![]);
+        let pos = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t)
+                    if t.galley.text() == "197"
+                        && s.clip_rect.contains_rect(t.visual_bounding_rect()) =>
+                {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("region clipped at {size:?}"));
+        for pressed in [true, false] {
+            frame(vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ]);
+        }
+        frame(vec![
+            Event::Key {
+                key: Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::COMMAND,
+            },
+            Event::Text("05".into()),
+        ]);
+        assert_eq!(app.i.plate.region, "05");
+        assert_eq!(app.i.plate.text, "A123BC");
+    }
+    Ok(())
+}
+
+#[test]
 fn russian_plate_region_is_editable_below_the_flag_in_both_fleets() -> Result<()> {
     for (page, hint, input, region) in [
         (1, "A123BC", "А123ВС", "01"),
@@ -392,8 +480,14 @@ fn russian_plate_region_is_editable_below_the_flag_in_both_fleets() -> Result<()
         select_fleet_profile(&mut app, &ctx, 0)?;
         press(&mut app, &ctx, "serviceLoad")?;
         ui_frame(&mut app, &ctx, vec![]);
-        app.i.plate =
-            truck_save_studio::operation::plates::Plate::with_country(Game::Ets2, "russia");
+        let (current, russia) = if page == 1 {
+            ("DE · Германия", "RU · Россия")
+        } else {
+            ("test", "RU · Russia")
+        };
+        press_caption(&mut app, &ctx, current)?;
+        press_label(&mut app, &ctx, russia, true)?;
+        assert_eq!(app.i.plate.country, "russia");
         let out = ui_frame(&mut app, &ctx, vec![]);
         let red = out
             .shapes
