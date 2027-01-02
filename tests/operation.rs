@@ -2,7 +2,7 @@ use std::fs;
 use truck_save_studio::{config::Game, operation::*, sii::*};
 
 #[test]
-fn trailer_job_distance_uses_the_matching_log_even_without_an_odometer() -> anyhow::Result<()> {
+fn trailer_stats_use_the_matching_log_even_without_an_odometer() -> anyhow::Result<()> {
     let tmp = tempfile::tempdir()?;
     let profile = tmp.path().join("profiles/p");
     let slot = profile.join("save/1");
@@ -25,6 +25,7 @@ fn trailer_job_distance_uses_the_matching_log_even_without_an_odometer() -> anyh
             "bank : .b {",
             "trailer : .extra {
  chassis_wear: 0
+ cargo_mass: 27900
 }
 trailer_utilization_log : .log2 {
  entries: 1
@@ -49,6 +50,44 @@ bank : .b {",
     let ids = [".extra".into()];
     assert_eq!(save.trailer_job_km(".extra"), Some(231));
     assert_eq!(save.trailer_job_km(".tr"), Some(101));
+    let stats = save.trailer_stats(".extra").unwrap();
+    assert_eq!(stats.cargoes, Some(5));
+    assert_eq!(stats.weight_kg, Some(f32::from_bits(0x487802e0)));
+    let deliveries = Request::TrailerStats(TrailerStats {
+        cargoes: Some(0),
+        ..stats
+    });
+    let plan = save.plan(&ids, deliveries.clone())?;
+    assert_eq!(plan.changes.len(), 1);
+    assert_eq!(
+        std::str::from_utf8(plan.preview())?,
+        data.replace(
+            "total_transported_cargoes: 5",
+            "total_transported_cargoes: 0"
+        )
+    );
+    let mass = |kg| {
+        Request::TrailerStats(TrailerStats {
+            weight_kg: Some(kg),
+            ..Default::default()
+        })
+    };
+    let plan = save.plan(&ids, mass(61620.25))?;
+    assert_eq!(
+        std::str::from_utf8(plan.preview())?,
+        data.replace("&487802e0", "61620.25")
+    );
+    assert_eq!(save.plan(&ids, mass(0.0))?.changes.len(), 1);
+    for kg in [f32::NAN, f32::INFINITY, -1.0] {
+        assert!(save.plan(&ids, mass(kg)).is_err());
+    }
+    assert!(save.plan(&[".a".into()], deliveries.clone()).is_err());
+    assert!(save.plan(&[".tr".into()], mass(500.0)).is_err());
+    assert!(save.plan(&ids, Request::TrailerStats(stats)).is_err());
+    assert!(
+        save.plan(&[".extra".into(), ".tr".into()], deliveries.clone())
+            .is_err()
+    );
     let plan = save.plan(&ids, Request::Mileage(59000))?;
     assert_eq!(
         std::str::from_utf8(plan.preview())?,
@@ -68,6 +107,11 @@ bank : .b {",
         let save = load(&bad)?;
         assert_eq!(save.trailer_job_km(".extra"), None);
         assert!(save.plan(&ids, Request::Mileage(100)).is_err());
+        if save.trailer_stats(".extra").is_none() {
+            assert!(save.plan(&ids, deliveries.clone()).is_err());
+        } else {
+            assert_eq!(save.plan(&ids, mass(1.0))?.changes.len(), 1);
+        }
     }
     Ok(())
 }

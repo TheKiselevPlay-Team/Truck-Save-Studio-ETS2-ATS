@@ -122,6 +122,7 @@ pub enum Request {
     RestoreWear,
     Fuel(u8),
     Mileage(u32),
+    TrailerStats(TrailerStats),
     OdometerOnly(u32),
     Plate(String, String),
     Registration(plates::Plate),
@@ -397,6 +398,7 @@ impl Save {
             Request::Repair | Request::RestoreWear => "repair",
             Request::Fuel(_) => "fuel",
             Request::Mileage(_) | Request::OdometerOnly(_) => "mileage",
+            Request::TrailerStats(_) => "trailerStats",
             Request::Plate(..) | Request::Registration(_) => "plate",
             Request::Transfer(_, part) => part,
         };
@@ -484,15 +486,22 @@ impl Save {
                         plan.change(u, "fuel_relative", old, &level.to_string())
                     }
                 }
+                Request::TrailerStats(_) | Request::Mileage(_) if v.trailer => {
+                    let stats = match &request {
+                        Request::TrailerStats(stats) => *stats,
+                        Request::Mileage(n) => TrailerStats {
+                            job_km: Some(*n),
+                            ..Default::default()
+                        },
+                        _ => unreachable!(),
+                    };
+                    let log =
+                        mileage::trailer_log(d, player, &owned, id).context("trailerLogMissing")?;
+                    stats.edit(d, log, &mut plan)?;
+                }
                 Request::Mileage(n) | Request::OdometerOnly(n) => {
+                    ensure!(!v.trailer, "selection");
                     ensure!(*n < 100_000_000, "odometer");
-                    if v.trailer {
-                        ensure!(matches!(request, Request::Mileage(_)), "selection");
-                        let (log, old, _) = mileage::trailer_distance(d, player, &owned, id)
-                            .context("trailerLogMissing")?;
-                        plan.change(log, mileage::JOB_KM, old, &n.to_string());
-                        continue;
-                    }
                     let old = d.find_field(u, "odometer").context("odometer")?;
                     old.parse::<u32>()?;
                     plan.change(u, "odometer", old, &n.to_string());
@@ -663,6 +672,7 @@ pub fn config_plan(game: Game, root: &Path, key: &str) -> Result<ChangePlan> {
     })
 }
 mod mileage;
+pub use mileage::TrailerStats;
 pub mod plates;
 pub mod progress;
 pub mod text;

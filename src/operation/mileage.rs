@@ -20,24 +20,79 @@ fn paired_log<'a>(
     d.find_unit(logs[index]).filter(|u| u.kind == kind)
 }
 
-pub(super) const JOB_KM: &str = "total_driven_distance_km";
+const JOB_KM: &str = "total_driven_distance_km";
+const CARGOES: &str = "total_transported_cargoes";
+const WEIGHT: &str = "total_transported_weight";
 
-pub(super) fn trailer_distance<'a>(
+pub(super) fn trailer_log<'a>(
     d: &'a Document,
     player: &'a Unit,
     trailers: &[&str],
     id: &str,
-) -> Option<(&'a Unit, &'a str, u32)> {
-    let log = paired_log(
+) -> Option<&'a Unit> {
+    paired_log(
         d,
         player,
         trailers,
         id,
         "trailer_utilization_logs",
         "trailer_utilization_log",
-    )?;
-    let value = d.find_field(log, JOB_KM)?;
-    Some((log, value, value.parse().ok()?))
+    )
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TrailerStats {
+    pub job_km: Option<u32>,
+    pub cargoes: Option<u32>,
+    pub weight_kg: Option<f32>,
+}
+
+impl TrailerStats {
+    fn read(d: &Document, log: &Unit) -> Self {
+        let count = |key| d.find_field(log, key)?.parse::<u32>().ok();
+        Self {
+            job_km: count(JOB_KM),
+            cargoes: count(CARGOES),
+            weight_kg: d
+                .find_field(log, WEIGHT)
+                .and_then(|v| number(v).ok())
+                .filter(|&n| n >= 0.0),
+        }
+    }
+
+    pub(super) fn edit(&self, d: &Document, log: &Unit, plan: &mut ChangePlan) -> Result<()> {
+        let old = Self::read(d, log);
+        ensure!(self.job_km.is_none_or(|n| n < 100_000_000), "odometer");
+        for (key, before, after) in [
+            (JOB_KM, old.job_km, self.job_km),
+            (CARGOES, old.cargoes, self.cargoes),
+        ] {
+            if let Some(n) = after
+                && before.context("trailerLogMissing")? != n
+            {
+                plan.change(
+                    log,
+                    key,
+                    d.find_field(log, key).context("trailerLogMissing")?,
+                    &n.to_string(),
+                );
+            }
+        }
+        if let Some(kg) = self.weight_kg {
+            ensure!(kg.is_finite() && kg >= 0.0, "range");
+            // SII also stores weights as &xxxxxxxx float bits. Preserve the original
+            // bytes when only the number of deliveries or distance was edited.
+            if old.weight_kg.context("trailerLogMissing")? != kg {
+                plan.change(
+                    log,
+                    WEIGHT,
+                    d.find_field(log, WEIGHT).context("trailerLogMissing")?,
+                    &kg.to_string(),
+                );
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(super) struct TruckLog<'a> {
@@ -100,12 +155,16 @@ impl<'a> TruckLog<'a> {
 }
 
 impl Save {
-    pub fn trailer_job_km(&self, id: &str) -> Option<u32> {
+    pub fn trailer_stats(&self, id: &str) -> Option<TrailerStats> {
         let d = &self.file.doc;
         let player = d.one("player")?;
         let trailers = d.array(player, "trailers").ok()?;
-        let (_, _, km) = trailer_distance(d, player, &trailers, id)?;
-        Some(km)
+        let log = trailer_log(d, player, &trailers, id)?;
+        Some(TrailerStats::read(d, log))
+    }
+
+    pub fn trailer_job_km(&self, id: &str) -> Option<u32> {
+        self.trailer_stats(id)?.job_km
     }
 
     /// Estimated fleet mileage and the minimum preserving recent trip entries, in km.

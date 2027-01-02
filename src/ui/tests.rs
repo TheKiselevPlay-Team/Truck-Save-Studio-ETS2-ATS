@@ -639,6 +639,16 @@ fn sync_existing_truck_mileage_without_changing_the_odometer() -> Result<()> {
 }
 
 #[test]
+fn delivered_weight_accepts_both_decimal_separators() {
+    for text in ["14320.75", "14320,75", " 14320,750 "] {
+        assert_eq!(service::parse_weight(text), Some(14320.75));
+    }
+    for text in ["", "-1", "1.2,3", "NaN", "1e9", "999999999", "1 kg"] {
+        assert_eq!(service::parse_weight(text), None);
+    }
+}
+
+#[test]
 fn vehicle_service_tabs_save_to_the_selected_vehicle() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let ctx = Context::default();
@@ -682,18 +692,57 @@ fn vehicle_service_tabs_save_to_the_selected_vehicle() -> Result<()> {
             && text.contains("engine_wear_unfixable: 0.15")
     );
     assert!(press(&mut app, &ctx, "odometer").is_err());
-    press(&mut app, &ctx, "total_driven_distance_km")?;
+    press(&mut app, &ctx, "trailerStats")?;
     assert_eq!(app.i.km, 347);
+    assert_eq!(app.i.cargoes, "7");
+    assert_eq!(app.i.delivered_kg, "52700");
+    let replace_field = |app: &mut Studio, value: &str, new: &str| -> Result<()> {
+        press_caption(app, &ctx, value)?;
+        ui_frame(
+            app,
+            &ctx,
+            vec![
+                Event::Key {
+                    key: Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::COMMAND,
+                },
+                Event::Text(new.into()),
+            ],
+        );
+        Ok(())
+    };
+    replace_field(&mut app, "7", "139")?;
+    replace_field(&mut app, "52700", "-12")?;
+    press(&mut app, &ctx, "saveTrailerStats")?;
+    assert!(app.pending.is_none());
+    replace_field(&mut app, "-12", "80850,5")?;
     app.i.km = 5000;
-    press(&mut app, &ctx, "mileage")?;
+    press(&mut app, &ctx, "saveTrailerStats")?;
+    let Some(Pending::Edit(plan)) = &app.pending else {
+        panic!("missing statistics preview")
+    };
+    assert_eq!(plan.changes.len(), 3);
+    assert_eq!(std::fs::read_to_string(&path)?, text);
     apply(&mut app)?;
     assert_eq!(app.i.km, 5000);
-    assert_eq!(app.i.trailer_job_km, Some(5000));
+    assert_eq!(app.i.cargoes, "139");
+    assert_eq!(app.i.delivered_kg, "80850.5");
     assert_eq!(
         std::fs::read_to_string(&path)?,
         text.replace(
             "total_driven_distance_km: 347",
             "total_driven_distance_km: 5000"
+        )
+        .replace(
+            "total_transported_cargoes: 7",
+            "total_transported_cargoes: 139"
+        )
+        .replace(
+            "total_transported_weight: 52700",
+            "total_transported_weight: 80850.5"
         )
     );
     press(&mut app, &ctx, "license_plate")?;

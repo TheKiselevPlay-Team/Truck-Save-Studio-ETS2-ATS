@@ -24,7 +24,7 @@ use truck_save_studio::{
     backup::{self, Backup, Store},
     config::{Config, Game},
     detector::{self, Scan, leaf},
-    operation::{ChangePlan, Request, Save, config_plan, progress},
+    operation::{ChangePlan, Request, Save, TrailerStats, config_plan, progress},
     world::{Catalog, World},
 };
 const PAGES: [&str; 12] = [
@@ -76,7 +76,9 @@ struct Inputs {
     selected: String,
     km: u32,
     garage_km: Option<(u32, u32)>,
-    trailer_job_km: Option<u32>,
+    trailer_stats: Option<TrailerStats>,
+    cargoes: String,
+    delivered_kg: String,
     sync_mileage: bool,
     fuel: u8,
     plate: truck_save_studio::operation::plates::Plate,
@@ -280,7 +282,7 @@ impl Studio {
                 if let Some(hash) = updated_hash {
                     if matches!(
                         b.manifest.operation.as_str(),
-                        "repair" | "fuel" | "mileage" | "plate" | "tuning"
+                        "repair" | "fuel" | "mileage" | "trailerStats" | "plate" | "tuning"
                     ) || purchased.is_some()
                     {
                         let service = b.manifest.operation != "tuning" && purchased.is_none();
@@ -395,6 +397,7 @@ impl Studio {
                             | "repair"
                             | "fuel"
                             | "mileage"
+                            | "trailerStats"
                     )
                 })
                 .map(|p| backup::digest(p.preview()));

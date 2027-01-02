@@ -121,7 +121,8 @@ impl Studio {
                 }
             }
             "odometer" => {
-                if v.trailer && self.i.trailer_job_km.is_none() {
+                let stats = self.i.trailer_stats.unwrap_or_default();
+                if v.trailer && stats == TrailerStats::default() {
                     ui.weak(t("trailerLogMissing"));
                     return;
                 }
@@ -129,55 +130,62 @@ impl Studio {
                     ui.weak(t("serviceMissing"));
                     return;
                 }
-                let ats = s.game == Game::Ats;
-                ui.horizontal_wrapped(|ui| {
-                    if ats {
-                        ui.selectable_value(&mut self.i.miles, false, t("km"));
-                        ui.selectable_value(&mut self.i.miles, true, t("mi"));
-                    }
-                    if ats && self.i.miles {
-                        let mut mi = (f64::from(self.i.km) / 1.609344).round() as u32;
-                        if ui
-                            .add(
-                                DragValue::new(&mut mi)
-                                    .range(0..=62_137_118)
-                                    .suffix(format!(" {}", t("mi"))),
-                            )
-                            .changed()
-                        {
-                            self.i.km = (f64::from(mi) * 1.609344).round() as u32;
-                        }
-                        ui.weak(format!("{} {}", self.i.km, t("km")));
-                    } else {
-                        ui.add(
-                            DragValue::new(&mut self.i.km)
-                                .range(0..=99_999_999)
-                                .suffix(format!(" {}", t("km"))),
-                        );
-                    }
-                });
-                ui.weak(t(if v.trailer {
-                    "trailerJobHint"
+                if v.trailer {
+                    ui.label(t("total_driven_distance_km"));
+                }
+                if v.trailer && stats.job_km.is_none() {
+                    ui.weak(t("serviceMissing"));
                 } else {
-                    "mileageHint"
-                }));
-                if !v.trailer {
-                    if let Some((total, recent)) = self.i.garage_km {
-                        label(ui, t("garageKm"), format!("{total} {}", t("km")));
-                        ui.checkbox(&mut self.i.sync_mileage, t("garageSync"));
-                        if self.i.sync_mileage && self.i.km < recent {
-                            ui.colored_label(
-                                ui.visuals().warn_fg_color,
-                                format!("{} {recent} {}", t("garageRecent"), t("km")),
-                            );
-                            return;
+                    let ats = s.game == Game::Ats;
+                    ui.horizontal_wrapped(|ui| {
+                        if ats {
+                            ui.selectable_value(&mut self.i.miles, false, t("km"));
+                            ui.selectable_value(&mut self.i.miles, true, t("mi"));
                         }
-                    } else {
-                        ui.weak(t("garageLogMissing"));
+                        if ats && self.i.miles {
+                            let mut mi = (f64::from(self.i.km) / 1.609344).round() as u32;
+                            if ui
+                                .add(
+                                    DragValue::new(&mut mi)
+                                        .range(0..=62_137_118)
+                                        .suffix(format!(" {}", t("mi"))),
+                                )
+                                .changed()
+                            {
+                                self.i.km = (f64::from(mi) * 1.609344).round() as u32;
+                            }
+                            ui.weak(format!("{} {}", self.i.km, t("km")));
+                        } else {
+                            ui.add(
+                                DragValue::new(&mut self.i.km)
+                                    .range(0..=99_999_999)
+                                    .suffix(format!(" {}", t("km"))),
+                            );
+                        }
+                    });
+                }
+                if v.trailer {
+                    if let Some(changes) = trailer_fields(ui, &t, &mut self.i, stats) {
+                        self.request(ui.ctx(), ids, Request::TrailerStats(changes));
                     }
+                    return;
+                }
+                ui.weak(t("mileageHint"));
+                if let Some((total, recent)) = self.i.garage_km {
+                    label(ui, t("garageKm"), format!("{total} {}", t("km")));
+                    ui.checkbox(&mut self.i.sync_mileage, t("garageSync"));
+                    if self.i.sync_mileage && self.i.km < recent {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            format!("{} {recent} {}", t("garageRecent"), t("km")),
+                        );
+                        return;
+                    }
+                } else {
+                    ui.weak(t("garageLogMissing"));
                 }
                 if primary(ui, t("mileage")) {
-                    let request = if v.trailer || self.i.sync_mileage {
+                    let request = if self.i.sync_mileage {
                         Request::Mileage(self.i.km)
                     } else {
                         Request::OdometerOnly(self.i.km)
@@ -209,10 +217,79 @@ impl Studio {
 
 fn service_title(t: &Tr, key: &str, trailer: bool) -> &'static str {
     t(if trailer && key == "odometer" {
-        "total_driven_distance_km"
+        "trailerStats"
     } else {
         key
     })
+}
+
+pub(super) fn parse_weight(text: &str) -> Option<f32> {
+    let text = text.trim().replace(',', ".");
+    if !text.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return None;
+    }
+    let kg = text.parse::<f32>().ok()?;
+    // Do not silently round a pasted value to a different decimal reading.
+    (kg.is_finite() && kg.to_string().parse::<f64>().ok()? == text.parse::<f64>().ok()?)
+        .then_some(kg)
+}
+
+fn trailer_fields(
+    ui: &mut Ui,
+    t: &Tr,
+    input: &mut Inputs,
+    old: TrailerStats,
+) -> Option<TrailerStats> {
+    let mut changes = TrailerStats::default();
+    if old.job_km.is_some_and(|km| km != input.km) {
+        changes.job_km = Some(input.km);
+    }
+    let mut valid = true;
+    ui.label(t("total_transported_cargoes"));
+    if let Some(before) = old.cargoes {
+        ui.add(
+            TextEdit::singleline(&mut input.cargoes)
+                .id_salt("delivered_count")
+                .desired_width(156.),
+        );
+        match input.cargoes.trim().parse::<u32>() {
+            Ok(n) if n != before => changes.cargoes = Some(n),
+            Ok(_) => (),
+            Err(_) => {
+                ui.colored_label(ui.visuals().warn_fg_color, t("trailerCountError"));
+                valid = false;
+            }
+        }
+    } else {
+        ui.weak(t("serviceMissing"));
+    }
+    ui.label(t("total_transported_weight"));
+    if let Some(before) = old.weight_kg {
+        ui.horizontal(|ui| {
+            ui.add(
+                TextEdit::singleline(&mut input.delivered_kg)
+                    .id_salt("delivered_weight")
+                    .desired_width(156.),
+            );
+            ui.label(t("kg"));
+        });
+        match parse_weight(&input.delivered_kg) {
+            Some(kg) if kg != before => changes.weight_kg = Some(kg),
+            Some(_) => (),
+            None => {
+                ui.colored_label(ui.visuals().warn_fg_color, t("trailerWeightError"));
+                valid = false;
+            }
+        }
+    } else {
+        ui.weak(t("serviceMissing"));
+    }
+    ui.weak(t("trailerJobHint"));
+    ui.add_enabled_ui(valid && changes != TrailerStats::default(), |ui| {
+        primary(ui, t("saveTrailerStats"))
+    })
+    .inner
+    .then_some(changes)
 }
 
 fn location(t: &Tr, game: Game, id: &str, ru: bool) -> String {

@@ -2,6 +2,18 @@
 
 [Скачать последнюю версию](https://github.com/TheKiselevPlay-Team/Truck-Save-Studio-ETS2-ATS/releases/latest) · [Руководство](docs/guide.ru.md)
 
+## 0.9.9 — 2 января 2027
+
+### Что нового
+- В разделе «Прицеп» откройте «Статистика за всё время». Здесь можно изменить пробег на заказе, количество перевезённых грузов и общую массу доставленных грузов в килограммах.
+- Введите количество целым числом. Для дробной массы можно использовать запятую или точку. Перед сохранением редактор покажет только изменённые значения.
+- Правка касается журнала выбранного прицепа. Масса груза в текущем рейсе, история поездок и статистика других прицепов сохраняются. Отображение в игре пока не проверено.
+
+### What's new
+- Open All-time statistics under Trailers to edit distance on jobs, the number of cargoes delivered and their total weight in kilograms.
+- Enter a whole number for the delivery count. Fractional weights accept a comma or a decimal point. The preview shows only changed values.
+- Only the selected trailer’s log is updated. The current load, trip history and other trailers’ statistics are preserved. The in-game display has not yet been verified.
+
 ## 0.9.8 — 2 января 2027
 
 ### Что нового

@@ -50,6 +50,11 @@ pub(super) fn value(t: &Tr, key: &str, v: &str) -> String {
     {
         return format!("{:.1} %", n * 100.);
     }
+    if key == "total_transported_weight"
+        && let Ok(kg) = number(v)
+    {
+        return format!("{kg} {}", t("kg"));
+    }
     if matches!(
         key,
         "odometer"

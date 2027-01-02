@@ -269,13 +269,16 @@ impl Studio {
         self.i.sync_mileage = self.i.garage_km.is_some();
         self.i.all = false;
         let d = &s.file.doc;
-        self.i.trailer_job_km = if v.trailer && v.owned {
-            s.trailer_job_km(&v.id)
+        self.i.trailer_stats = if v.trailer && v.owned {
+            s.trailer_stats(&v.id)
         } else {
             None
         };
+        let stats = self.i.trailer_stats.unwrap_or_default();
+        self.i.cargoes = stats.cargoes.map(|v| v.to_string()).unwrap_or_default();
+        self.i.delivered_kg = stats.weight_kg.map(|v| v.to_string()).unwrap_or_default();
         self.i.km = if v.trailer {
-            self.i.trailer_job_km
+            stats.job_km
         } else {
             d.find_unit(&v.id)
                 .and_then(|u| d.find_field(u, "odometer"))
@@ -334,15 +337,23 @@ impl Studio {
         card(ui, |ui| {
             ui.strong(&v.id);
             let editable = v.owned && s.supported();
-            let editing_plate = editable && self.i.service == Some("license_plate");
-            if editing_plate {
+            let editing_stats = editable && v.trailer && self.i.service == Some("odometer");
+            let controls_first =
+                editing_stats || (editable && self.i.service == Some("license_plate"));
+            if controls_first {
                 self.service_controls(ui, s, v);
                 ui.separator();
             }
-            if v.trailer
-                && let Some(km) = self.i.trailer_job_km
-            {
-                property(ui, &t, "total_driven_distance_km", &km.to_string());
+            if !editing_stats && let Some(stats) = self.i.trailer_stats {
+                if let Some(km) = stats.job_km {
+                    property(ui, &t, "total_driven_distance_km", &km.to_string());
+                }
+                if let Some(count) = stats.cargoes {
+                    property(ui, &t, "total_transported_cargoes", &count.to_string());
+                }
+                if let Some(kg) = stats.weight_kg {
+                    property(ui, &t, "total_transported_weight", &kg.to_string());
+                }
             }
             for (k, x) in d.values(u) {
                 if v.trailer && matches!(k, "odometer" | "integrity_odometer" | "trip_distance_km")
@@ -374,7 +385,7 @@ impl Studio {
             });
             if !editable {
                 ui.weak(t("only"));
-            } else if !editing_plate {
+            } else if !controls_first {
                 ui.separator();
                 self.service_controls(ui, s, v);
             }
